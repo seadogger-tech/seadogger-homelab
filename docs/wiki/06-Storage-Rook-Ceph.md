@@ -177,3 +177,45 @@ This comprehensive update ensures the entire storage infrastructure is now corre
 - [#50 - Move infrastructure to ArgoCD](https://github.com/seadogger-tech/seadogger-homelab/issues/50) - Rook-Ceph GitOps migration
 
 ![accent-divider.svg](images/accent-divider.svg)
+
+## Offline agent-run storage admission (UNQUALIFIED)
+
+The offline gate in Pro's `tools/agent-qualification/qualification.py` checks a
+timestamped proof bundle before a future controller may consider a run. It
+does not provision storage, create a mount, or authorize execution. A positive
+synthetic result is only a schema and arithmetic check; `production_ready` stays
+false for every result.
+
+Each attempt must inventory `/workspace`, home, XDG cache/config/data, temp,
+`/tmp`, `/var/tmp`, `/dev/shm`, helper staging, host logs, evidence and retained
+workspaces. Every writable path needs independently verified hard byte **and**
+inode limits. `emptyDir.sizeLimit` and ephemeral-storage accounting do not
+prove either limit; the current emptyDir-only layout rejects. Read-only root
+does not cover external volumes, shared memory, helper staging or host logs.
+The active-plus-retained, evidence and host-log budgets must each fit their
+existing use, reservations and this attempt's requested bytes/inodes. Cache
+usage is included in the per-path request. Tmpfs pages count against memory.
+
+```mermaid
+flowchart LR
+  R[Runtime receipt identity] --> I[Complete writable-path inventory]
+  I --> H[Independent byte and inode proof]
+  H --> B[Active plus retained, evidence and host-log budgets]
+  B --> L{Fresh generation and reservation match?}
+  L -->|yes| C[Offline admission candidate]
+  L -->|no| X[Reject with reason codes]
+  H -->|missing or emptyDir-only| X
+  classDef added fill:#2d5016,color:#fff
+  classDef changed fill:#1e3a5f,color:#fff
+  classDef gap fill:#8b4513,color:#fff
+  class I,H,B added
+  class R,L changed
+  class C,X gap
+```
+
+**Current status: UNQUALIFIED.** No trusted per-attempt hard-quota provisioner,
+durable recovery store, or atomic global capacity/storage lock has been
+qualified. No Ceph storage class is treated as proof of bytes-and-inodes
+enforcement. The gate's synthetic positive case cannot allocate a pod or mount.
+
+![accent-divider.svg](images/accent-divider.svg)
