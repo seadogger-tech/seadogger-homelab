@@ -147,3 +147,83 @@ See [Deployment and Validation](27-Deployment-and-Validation) for ownership and
 [Storage and Rook-Ceph](06-Storage-Rook-Ceph) for the storage classes. The older
 Velero/rclone example is historical and is not a source of current deployment
 commands.
+
+## Agent attempt recovery and rollback
+
+Offline receipt validation does not restore or stop a worker. Its versioned
+contract requires exact company/run/attempt/generation, allocation UID, storage,
+reservation, provider/plugin/image and credential identity throughout the
+lifecycle. A response-loss retry or controller restart must reattach the same
+reservation/allocation and fence stale owners. A reconnect never implicitly
+creates an allocation. Lost allocation recovery requires a checksum-verified
+export, owned restore target and settled credential generation. Conflicting or
+dirty copies block execution and preserve both copies.
+
+The current alpha Job and sandbox-cr evidence remains unqualified. EmptyDir
+workspace loss is not verified restore; deletion or socket closure is not proof
+that aggregate descendants stopped. Stop-and-retain, bounded duplex/file bridge,
+verified export and compatible schema/lease readers remain absent or unproven.
+Unknown ownership blocks reuse and cleanup. No deletion operation ships in the
+offline package, and no existing scratch or last-copy evidence may be removed.
+
+The Spec's qualification interaction and rollout/rollback gates are:
+
+```mermaid
+sequenceDiagram
+ participant O as Operator
+ participant Q as Qualification module
+ participant L as Lifecycle receipts
+ participant S as Storage capacity gate
+ participant V as Spock and Design Cyber
+ O->>Q: evaluate sanitized attempt evidence
+ Q->>L: validate generation and all launch capabilities
+ L-->>Q: qualified or explicit missing proof
+ Q->>S: validate every writable path and capacity reservation
+ S-->>Q: qualified or explicit missing proof
+ alt any failed unknown stale or fake-only proof
+ Q-->>O: reject enablement with missing prerequisites
+ else actual independently verified proof
+ Q-->>V: qualification report for reviewed Spec amendment
+ V-->>O: subsequent executable implementation and fixture scope
+ end
+```
+
+```mermaid
+flowchart TD
+ D[Design and Cyber review this prerequisite Spec] --> B[Build offline contracts gates and exceptions]
+ B --> T[Deterministic checks and sanitized evidence reports]
+ T --> G{Actual backend quota capacity qualified?}
+ G -->|No| R[Record exact gaps and amend Spec with implementation tickets]
+ R --> D2[Affected Design and Cyber review]
+ G -->|Yes| D2
+ D2 --> F[Later externally contained fixture qualification]
+ F --> P[Reviewed production amendment and Build]
+ P --> M[Map review then Kirk merge approval]
+ M --> V[Live delivery and two Ready restart reads at least five minutes apart]
+ V --> H{Healthy unchanged restarts?}
+ H -->|Yes| C[Production result and Retro]
+ H -->|No| Z[Stop admission fence drain retain storage restore compatible pins]
+ classDef green fill:#2d5016,color:#fff
+ classDef blue fill:#1e3a5f,color:#fff
+ classDef purple fill:#7b1fa2,color:#fff
+ classDef brown fill:#8b4513,color:#fff
+ class D,D2 blue
+ class B,T green
+ class F,P,M,V purple
+ class G,R,H,Z,C brown
+```
+
+Spock owns infrastructure rollback coordination, the evidence-retention policy
+and the reviewed Spec amendment. The existing credential custodian owns secret
+values; its exact identity and approved evidence store must be resolved before
+enablement. Engineers produce sanitized evidence and compatible reader/pin
+proposals; they do not acquire credential authority from receipts.
+
+For a later authorized rollback: stop admission, fence generations, drain or
+explicitly stop aggregate execution while retaining volumes, export and read
+back evidence, settle credentials, then restore compatible image/plugin/schema
+and lease-reader pins. Preserve unknown/active work. Do not downgrade to local
+execution, delete evidence, or abandon live allocations to roll back a
+controller. Compatibility must be independently qualified before this procedure
+can authorize an actual rollback. Offline reports and passing fakes grant no
+production or fixture execution authority.
