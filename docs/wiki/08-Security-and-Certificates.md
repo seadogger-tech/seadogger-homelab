@@ -355,3 +355,51 @@ sequenceDiagram
 - [#42 - Document encryption strategy](https://github.com/seadogger-tech/seadogger-homelab/issues/42) - Encryption ADR
 - [#25 - Encryption verification](https://github.com/seadogger-tech/seadogger-homelab/issues/25) - End-to-end encryption checks
 - [#48 - Deployment Dependencies](https://github.com/seadogger-tech/seadogger-homelab/issues/48) - Simplify PKI bootstrap
+
+## Offline agent storage security boundary (UNQUALIFIED)
+
+The runtime receipt, storage proof and capacity ledger must carry the same
+company/run/attempt/generation, provider/plugin/image, allocation, storage,
+reservation and credential generation. Storage and capacity proofs are
+timestamped and independently verified by a trusted caller; their own
+`verified` fields cannot establish provenance. Missing, stale, mismatched or
+unknown evidence returns machine-readable rejection reasons. Identity matching
+is type-exact for every field, including integer generation and credential
+generation values; a JSON boolean cannot alias integer `1`. Reservation
+identities use the same comparison.
+
+Writable storage paths declare a fixed shared quota domain: evidence goes to
+`evidence`, host logs to `host_logs`, and workspace/home/XDG/temp/helper/retained
+paths to `active_retained`. Per-path requested maxima are summed by domain for
+the aggregate byte and inode requests, which must cover that sum before
+existing use and reservations are compared with the aggregate limits.
+
+The run root must be read-only, and the worker must lack mount/remount
+authority. A future trusted provisioner would need narrowly scoped privilege
+to create and attest the hard-limited writable paths outside the worker. That
+privileged provisioner and its security boundary are not implemented or
+approved here. Agent pods must not mount the Paperclip server PVC. A read-only
+root alone does not constrain writable volumes, tmpfs, helper paths or logs.
+
+```mermaid
+sequenceDiagram
+  participant R as Runtime receipt
+  participant G as Offline gate
+  participant V as Trusted proof verifier
+  participant P as Future provisioner
+  R->>G: Identity and runtime evidence
+  G->>V: Timestamped storage, capacity and reservation proofs
+  alt Missing, stale or mismatched proof
+    V-->>G: Reject reason codes
+    G-->>R: UNQUALIFIED; no allocation
+  else Independently verified proof
+    V-->>G: Candidate only
+    Note over G,P: Synthetic evidence never reaches a provisioner
+    G-->>R: production_ready remains false
+  end
+```
+
+**Current status: UNQUALIFIED.** Trusted mount privilege, durable recovery,
+credential custody, storage reservation and global capacity locking remain
+implementation prerequisites. No fixture or cluster action is authorized by
+the offline check.

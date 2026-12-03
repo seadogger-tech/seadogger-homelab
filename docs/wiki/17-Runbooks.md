@@ -279,4 +279,69 @@ itself uses:
 5) `kubectl exec -n home-assistant home-assistant-0 -c home-assistant -- env HA_TOKEN="<token>" HA_DASHBOARD_URL_PATH="<url_path>" python3 /tmp/ha_dashboard_edit.py`
 6) Revoke the token from the same Security screen once done, if it was only needed for this edit.
 
+## Offline agent storage and capacity gate (UNQUALIFIED)
+
+This is a development-time evidence check, not a cluster runbook or allocation
+command. From the Pro checkout, `qualification.py` accepts an admission bundle
+containing the OCE-1407 runtime receipt plus storage and capacity proofs:
+
+```sh
+( ulimit -v 2097152; timeout 30 python3 -B tools/agent-qualification/qualification.py < admission.json )
+```
+
+An admission bundle uses `kind: "admission"`, `receipt`, `storage` and
+`capacity`. The result contains a verdict, sorted machine-readable `reasons`
+and `production_ready: false`; it never includes the input proof. `rejected`
+means no candidate. `synthetic-admitted` means only that synthetic structure
+and arithmetic passed. `admission-candidate` means trusted verifiers accepted
+an independent bundle; it still does not authorize provisioning, fixture
+execution or production.
+
+The gate requires the full writable-path list, hard bytes and inodes on every
+writable path, read-only root, denied mount authority, per-attempt reservation,
+and active-plus-retained/evidence/host-log headroom. The effective resource
+ledger must cover app containers, every sequential and restartable init,
+overhead, pending competitors, controller/helpers, tmpfs, transport and system
+reserve. Capacity and storage identities must match the runtime generation;
+proof timestamps and reservation expiry must be fresh. A 600.33 Mi free-request
+snapshot rejects a 1152 Mi candidate. Cache headroom is checked separately at
+its writable path. Current emptyDir-only storage rejects hard quota proof.
+Proof identity fields are compared with exact JSON types, including generation
+and credential generation; booleans do not match integer generations. Each
+writable path must map to its declared shared quota domain (`evidence`,
+`host_logs`, or `active_retained`). The aggregate requested bytes and inodes
+for a domain must be at least the per-path maximum multiplied by the number of
+writable paths in that domain. The gate rejects missing mappings or aggregate
+requests that fail to cover path demand, even if the per-path limits fit.
+
+```mermaid
+flowchart TD
+  A[Read offline receipt and proof bundle] --> B{Complete fresh identity and path coverage?}
+  B -->|no| R[Reject with reason codes]
+  B -->|yes| C{Hard bytes and inodes independently verified?}
+  C -->|no| R
+  C -->|yes| D{All storage budgets and effective capacity fit?}
+  D -->|no| R
+  D -->|yes| E[Synthetic result or admission candidate]
+  E --> F[production_ready remains false]
+  classDef green fill:#2d5016,color:#fff
+  classDef blue fill:#1e3a5f,color:#fff
+  classDef brown fill:#8b4513,color:#fff
+  class A,B,C,D blue
+  class E green
+  class F,R brown
+```
+
+### Prerequisites still open
+
+- A trusted provisioner with narrowly scoped mount privilege and independently verified byte/inode enforcement.
+- Durable, bounded recovery and evidence retention with checksum read-back and generation ownership.
+- An atomic storage and memory capacity lock that includes pending work and blocks competing scheduling.
+- A fresh effective resource ledger covering maximum sequential and restartable init requests, pod overhead, controller/helpers, tmpfs, transport and system reserve.
+- Approved Spec amendment and Design/Cyber review before any externally contained fixture or production integration.
+
+**Status: UNQUALIFIED.** No cluster action, provisioner implementation, fixture
+execution or allocation was performed. A passing synthetic result is never
+permission to create a mount or pod.
+
 ![accent-divider](images/accent-divider.svg)
