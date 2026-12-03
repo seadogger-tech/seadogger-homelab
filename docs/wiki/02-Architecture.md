@@ -278,3 +278,105 @@ The architecture is based on a Kubernetes (k3s) cluster running on a group of Ra
 - [#48 - Deployment Dependencies Refactor](https://github.com/seadogger-tech/seadogger-homelab/issues/48) - GitOps migration progress
 - [#50 - Move infrastructure to ArgoCD](https://github.com/seadogger-tech/seadogger-homelab/issues/50) - Implementing sync waves
 - [Pro #4 - HTTP→HTTPS redirect middleware](https://github.com/seadogger-tech/seadogger-homelab-pro/issues/4) - Security enhancement
+## Offline agent qualification boundary
+
+The Pro `tools/agent-qualification/` module validates version 1 attempt,
+lifecycle, launch-lane and transport receipts at the existing sandbox-provider
+runtime seam. It is an offline prerequisite and has no production adapter,
+spawn, delete, credential or cluster API. Every report keeps production readiness
+false. Synthetic adapter conformance never qualifies a deployed backend.
+Independent provenance needs an external authenticated observation verifier;
+receipt assertions cannot verify themselves. The separate storage/capacity gate
+must still establish hard bytes and inodes across all writable paths and reserved
+memory, storage, evidence and object budgets.
+
+The alpha Kubernetes Job backend ignores generic command/stdin and lacks file
+sync. The sandbox-cr backend requires a controller/CRD that has not been
+established as available. Neither has qualified aggregate stop-and-retain,
+bounded general output, duplex transport, recovery or hard storage enforcement.
+Plugin installation/readiness remains unknown where metadata access is denied.
+Unknown evidence fails closed; no local or Job fallback is permitted.
+
+A durable generation binds company, run, attempt, provider/plugin/image,
+allocation UID, storage, reservation and credential generation. Prepare reserves
+before creation; start requires independent mount/cgroup attestation. Duplicate
+and restart attempts retain the same reservation/allocation. Reconnect cannot
+create work. Stop proves aggregate descendant termination while preserving
+storage; export requires checksum read-back before credential settlement.
+Every enabled setup/install/probe/tool, ACP/ACPX override, CLI, service, warm idle,
+retry, reconnect, recovery and finalization lane needs its own proof.
+
+The approved prerequisite design separates these gates:
+
+```mermaid
+flowchart LR
+ R[Existing runtime seam] --> Q[Offline qualification module]
+ Q --> L[Lifecycle and transport receipts]
+ Q --> S[Storage and capacity receipts]
+ S --> G{All actual evidence verified?}
+ G -->|No or unknown| X[Reject production enablement]
+ G -->|Yes| A[Amend Spec and obtain affected review]
+ E[Resource evidence] --> M[Scoped exceptions and row ledger]
+ classDef green fill:#2d5016,color:#fff
+ classDef blue fill:#1e3a5f,color:#fff
+ classDef purple fill:#7b1fa2,color:#fff
+ classDef brown fill:#8b4513,color:#fff
+ class Q,L,S green
+ class R,E blue
+ class A,M purple
+ class G,X brown
+```
+
+```mermaid
+sequenceDiagram
+ participant O as Operator
+ participant Q as Qualification module
+ participant L as Lifecycle receipts
+ participant S as Storage capacity gate
+ participant V as Spock and Design Cyber
+ O->>Q: evaluate sanitized attempt evidence
+ Q->>L: validate generation and all launch capabilities
+ L-->>Q: qualified or explicit missing proof
+ Q->>S: validate every writable path and capacity reservation
+ S-->>Q: qualified or explicit missing proof
+ alt any failed unknown stale or fake-only proof
+ Q-->>O: reject enablement with missing prerequisites
+ else actual independently verified proof
+ Q-->>V: qualification report for reviewed Spec amendment
+ V-->>O: subsequent executable implementation and fixture scope
+ end
+```
+
+```mermaid
+flowchart TD
+ D[Design and Cyber review this prerequisite Spec] --> B[Build offline contracts gates and exceptions]
+ B --> T[Deterministic checks and sanitized evidence reports]
+ T --> G{Actual backend quota capacity qualified?}
+ G -->|No| R[Record exact gaps and amend Spec with implementation tickets]
+ R --> D2[Affected Design and Cyber review]
+ G -->|Yes| D2
+ D2 --> F[Later externally contained fixture qualification]
+ F --> P[Reviewed production amendment and Build]
+ P --> M[Map review then Kirk merge approval]
+ M --> V[Live delivery and two Ready restart reads at least five minutes apart]
+ V --> H{Healthy unchanged restarts?}
+ H -->|Yes| C[Production result and Retro]
+ H -->|No| Z[Stop admission fence drain retain storage restore compatible pins]
+ classDef green fill:#2d5016,color:#fff
+ classDef blue fill:#1e3a5f,color:#fff
+ classDef purple fill:#7b1fa2,color:#fff
+ classDef brown fill:#8b4513,color:#fff
+ class D,D2 blue
+ class B,T green
+ class F,P,M,V purple
+ class G,R,H,Z,C brown
+```
+
+An immutable ARM64 delivery prerequisite remains: pinned source, dependencies,
+CLI/harness/ACPX and base binaries, linux/arm64 image manifest/digest, and actual
+architecture smoke observations. An amd64-only bake or @latest CLI cannot supply
+this proof. No upstream patch/build/publication path is authorized by the offline
+package. Spock owns the subsequent implementation Spec amendment and evidence
+policy; affected Design/Cyber review, externally contained fixtures, Map review
+and Kirk's landing gate precede any production use. See
+[recovery ownership](23-Disaster-Recovery-Restore#agent-attempt-recovery-and-rollback).
