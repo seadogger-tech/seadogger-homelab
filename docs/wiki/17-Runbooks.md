@@ -306,6 +306,13 @@ reserve. Capacity and storage identities must match the runtime generation;
 proof timestamps and reservation expiry must be fresh. A 600.33 Mi free-request
 snapshot rejects a 1152 Mi candidate. Cache headroom is checked separately at
 its writable path. Current emptyDir-only storage rejects hard quota proof.
+Proof identity fields are compared with exact JSON types, including generation
+and credential generation; booleans do not match integer generations. Each
+writable path must map to its declared shared quota domain (`evidence`,
+`host_logs`, or `active_retained`). The aggregate requested bytes and inodes
+for a domain must be at least the per-path maximum multiplied by the number of
+writable paths in that domain. The gate rejects missing mappings or aggregate
+requests that fail to cover path demand, even if the per-path limits fit.
 
 ```mermaid
 flowchart TD

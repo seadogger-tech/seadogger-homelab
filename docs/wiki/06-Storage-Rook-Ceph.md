@@ -195,6 +195,15 @@ does not cover external volumes, shared memory, helper staging or host logs.
 The active-plus-retained, evidence and host-log budgets must each fit their
 existing use, reservations and this attempt's requested bytes/inodes. Cache
 usage is included in the per-path request. Tmpfs pages count against memory.
+Each writable inventory entry names its shared `quota_domain`: `evidence`
+belongs to the evidence budget, `logs` to `host_logs`, and every other listed
+path to `active_retained`. The request's `path_bytes` and `path_inodes` are
+per-path maxima. For each domain, its aggregate requested bytes and inodes
+must be at least the per-path maximum multiplied by the number of writable
+paths assigned to that domain; existing use plus reservations plus that
+aggregate request must fit the domain limit. Unknown paths or domain mappings
+reject until this accounting contract is extended. This conservative sum
+prevents per-path limits from disappearing from the shared quota calculation.
 
 ```mermaid
 flowchart LR

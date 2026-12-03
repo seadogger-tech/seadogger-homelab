@@ -363,7 +363,16 @@ company/run/attempt/generation, provider/plugin/image, allocation, storage,
 reservation and credential generation. Storage and capacity proofs are
 timestamped and independently verified by a trusted caller; their own
 `verified` fields cannot establish provenance. Missing, stale, mismatched or
-unknown evidence returns machine-readable rejection reasons.
+unknown evidence returns machine-readable rejection reasons. Identity matching
+is type-exact for every field, including integer generation and credential
+generation values; a JSON boolean cannot alias integer `1`. Reservation
+identities use the same comparison.
+
+Writable storage paths declare a fixed shared quota domain: evidence goes to
+`evidence`, host logs to `host_logs`, and workspace/home/XDG/temp/helper/retained
+paths to `active_retained`. Per-path requested maxima are summed by domain for
+the aggregate byte and inode requests, which must cover that sum before
+existing use and reservations are compared with the aggregate limits.
 
 The run root must be read-only, and the worker must lack mount/remount
 authority. A future trusted provisioner would need narrowly scoped privilege
