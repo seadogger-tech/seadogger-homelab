@@ -412,6 +412,15 @@ row that matches no live container is reported once as `exception_stale`. A
 malformed file is logged and ignored, which turns every listed container back
 into a finding.
 
+The matching contract is exact to namespace, top owner workload and container;
+each field uses case-sensitive `fnmatch` matching. A wildcard is a deliberate
+selector for that field only. A match changes only `ratio_over_threshold`.
+`peak_over_request`, OOM, eviction, missing peak and observation-gap findings
+remain visible. A row must name the observed top owner (Deployment, StatefulSet,
+DaemonSet, CronJob, or bare Job) and the actual container, not a pod name or a
+chart label. Keep selector tests for expected rows, stale names and unrelated
+containers beside the evaluator tests.
+
 To add a row, a reviewer copies the block above into `exceptions.yaml`, takes
 namespace, workload and container from the finding id
 (`ratio_over_threshold/<node>/<namespace>/<workload>/<pod>/<container>`), sets
@@ -1358,7 +1367,7 @@ described here without measured P values:
 
 | Container | Exception and reason |
 |---|---|
-| Ceph OSD | Ratio is above 1.5×. The request is deliberately the `osd_memory_target`, not P: Rook passes `POD_MEMORY_REQUEST` to Ceph as `--osd-memory-target`, so raising the request to P would grow the BlueStore cache. The limit is 1.25 × live P. The OSD remains system-node-critical and is evicted last. |
+| Ceph OSD | Ratio is above 1.5×. The Pod request is 1,280 Mi and the limit is 2,928 Mi. The request is supplied to Rook as `POD_MEMORY_REQUEST`, but the effective daemon target is not verified: the current global target is 1,536 Mi. Keep the OSD `peak_over_request` finding until the effective daemon target/request link is verified. Retain 2,928 Mi; do not reduce the request, target or limit to silence a finding. The OSD remains system-node-critical and is evicted last. |
 | Ceph mon | Ratio is above 1.5× because `mon_memory_target` (1Gi) floors its limit. The target is in the Ceph config DB and has no GitOps path; current evidence does not show that lowering it is safe. |
 | Velero node-agent | Ratio is above 1.5×. Kopia streams whole volumes and has no memory knob; the weekly 13-hour Nextcloud backup falls outside the sampler window. |
 | coredns, metrics-server, local-path-provisioner | Ratios are above 1.5× and deferred because their `.skip` files on yoda block k3s from upgrading these manifests. |
@@ -1372,13 +1381,78 @@ described here without measured P values:
 | Containers under 64Mi | 8Mi rounding can produce a ratio up to 1.5×. |
 | MDS standby, Nextcloud and Redis / Nextcloud DB | Their requests may exceed P: standby-replay must be sized to take over the active rank, while the application requests include their internal memory budgets. |
 
+### OCE-1409 reconciliation and retained rows
+
+This ledger records the Pro exception contract and the evidence available on
+2026-12-03. Current Pod identities came from read-only Kubernetes Pod reads;
+peak measurements came from OCE-1392's saved 2026-12-02 history. The saved
+history is stale by this ledger date and has gaps. It reports 9 aggregate OOM
+kills and 157 gaps over seven days, but does not attribute those OOMs to the
+named rows. Startup peaks are unknown unless explicitly stated. `anon` is
+anonymous memory; working set removes inactive file cache; `memory.peak`
+includes page cache and is not interchangeable with either measurement.
+
+| Row | Status and evidence | Missing fact / retained gate |
+|---|---|---|
+| P1 | Covered for ratio findings. Current OSD Pod `rook-ceph-osd-0-64d475c647-4tr68` UID `33ce766b-f10c-47c1-a6a8-c67d14788c98` has exact init names `activate`, `expand-bluefs`, `cephx-keyring-update`, `chown-container-data-dir`; each inherits 1,280/2,928 Mi (2.2875). Mon init names are `init-mon-fs` and `chown-container-data-dir`, each 560/1,280 Mi (2.2857142857). Exact rows are in Pro `exceptions.yaml`. | Cold-start/anon/working-set peaks for the init containers are absent. P3–P5 and C1 init values remain unchanged pending measured startup. |
+| P2 | Container selector corrected to `velero-repo-maintenance-container`; workload selector is limited to the observed per-repository `*-default-kopia-maintain-job-*` family. Saved measurement: request/limit 496/744 Mi (1.5), anon 487 Mi (510,656,512 B), working set 521 Mi, `memory.peak` 744 Mi (779,091,968 B), OOM kills 0. | No active maintenance Pod or retained UID was available in the saved evidence; the current Pod list contained completed Jobs only. Startup peak remains unknown. Cache-inclusive kernel peak alone does not justify a larger limit. |
+| P3 | Retained. Velero `velero-plugin-for-aws` init is 64/128 Mi (2.0) in source. | No current delivery-to-Pod link or cold-start peak. Do not change sizing. |
+| P4 | Retained. Paperclip `seed-agent-clis` init is 64/256 Mi (4.0) in source. | No restart measurement or effective-pod link; its effective Pod request is not held by this init. Do not change sizing. |
+| P5 | Retained. Company-memory `fix-permissions` init is a `chown` and has no resource values in source. | No measured startup or delivered Pod identity. Keep the missing-resource finding; no values are inferred. |
+| P6 | Retained. Velero 1.17 source has node-agent values 136 Mi/1 Gi, but the live node-agent DaemonSet lacks the ConfigMap argument and no matching ConfigMap was observed. Saved backup movers had 64/2,048 Mi. Daily anon peaks were 229.156250, 130.765625 and 137.453125 Mi; Sunday anon was 297.875 Mi (312,344,576 B). Sunday working set was 352.312500 Mi and `memory.peak` 1,737.734375 Mi. | 384/480 Mi remains a candidate only. Prove the actual podResources consumer path and complete backup coverage; one warning remained on daily and Sunday backups. Do not claim delivery or lower any limit. |
+| P7 | Unresolved and deliberately not suppressed. OSD anon peaks were 1,704.437500 / 1,660.125000 / 1,756.281250 Mi; working set 2,121.625000 / 2,490.296875 / 2,142.390625 Mi; requests 1,280 Mi and limits 2,928 Mi. Current OSD Pod exposes `POD_MEMORY_REQUEST`, but the measured global target is 1,536 Mi. | Effective per-daemon target is not proven; preserve `peak_over_request` findings. 3,120 Mi remains withdrawn. Do not lower targets, defaults or OSD sizing. Spock's target decision gate remains open. |
+| P8 | Open. Agent scratch was observed on the node root disk in the ancestor evidence. | No PVC move/expiry or bounded `/tmp` delivery is proven here; no scratch was deleted. |
+| P9 | Open and outside this exception change. | Per-run hard memory isolation is not qualified; no real allocation repro or backend execution was performed. |
+| C1 | Retained. Home Assistant `wait-for-dns` is 16/64 Mi; `trust-internal-ca` and generated `setup-config` lack resources. App anon was 1,251.484375 Mi on 2026-12-02; current direct anon was 985.5 Mi on 2026-12-03. | Init startup peaks and safe measured values are absent. Keep existing values/defaults. |
+| C2 | Unresolved. No supported `setup-config` chart override was proven. | Keep the chart and namespace defaults unchanged; do not substitute a LimitRange reduction. Seven-day peaks are missing for all inheriting containers, init containers and hook Jobs. |
+| K1 | Unresolved. Existing exceptions cite `.skip` files for CoreDNS, metrics-server and local-path-provisioner. | No upgrade-preserving delivery path is proven. Do not freeze packaged manifests; supported HelmChartConfig or managed user-addon delivery still needs verification. |
+| K2 | Retained. Global `mon_memory_target` is 1,024 Mi; current mon Pod UIDs are `108e1a26-7367-4dfb-aaca-4c321d1e99aa`, `58047db4-453c-4685-995b-4681be2ae288` and `5d19929b-b772-424f-8635-8e7f379d3208`. Saved anon peaks are 466.484375 / 466.437500 / 470.718750 Mi; working sets 554.937500 / 494.7578125 / 503.093750 Mi. | Startup peaks and effective daemon-level override remain unverified. Keep 560/1,280 Mi and do not lower the target. |
+| K3 | Retained. Same three mon Pods and measurements as K2; source request remains 560 Mi. | Reconcile live daemon configuration with raw chart and Pod request before claiming linkage; no reduction. |
+| K4 | Covered by existing scoped rows. Jellyfin is 968/1,456 Mi = 1.504132231, retained at max 1.51. RBD CSI is 104/160 Mi = 1.538461538, retained at max 1.54; CephFS CSI is 112/168 Mi = 1.5. Saved OOM counts are zero. | Startup peaks are unknown. Keep exception selectors limited to the Jellyfin app and the two CSI node-plugin containers; recheck live identities after delivery. |
+| R1 | Watch retained. 2026-12-02 anon peaks: Home Assistant 1,251.484375 Mi (trigger >1,289); mgr-b 553.796875 Mi (trigger >612); Argo CD 511.046875 Mi (trigger >576). Rook operator anon was 194.718750 Mi, 90.15% of its 216 Mi limit; Spock was notified 2026-12-03. Direct current anon on 2026-12-03 was HA 985.500, mgr-b 547.719 and Argo 375.688 Mi. | Startup peaks unknown; the history snapshot is stale/gapped. Keep thresholds and repeat read-only monitoring. |
+| R2 | Reuse landed OCE-947 and OCE-1050; no duplicate changes. Current Nextcloud Pod UID `a31d5377-ace0-49c4-b4d1-418c9a971ed8` has `nextcloud` 512/640 Mi and `nextcloud-cron` 96/640 Mi (6.6666667), both Ready with zero restarts. The cron sidecar exception follows the existing PHP `memory_limit` policy. | Current cold-start peak is absent. XMLTV's current raw anon and startup peak are missing; current identity was not retained. PostgreSQL's 2026-12-02 anon/working-set/kernel peaks were 1,103.593750 / 1,370.703125 / 1,664 Mi, with zero OOM kills. |
+
+Pi-hole and cainjector rows remain because existing policy and measured startup
+OOM history justify their retained limits. Current Pi-hole Pod UID
+`808e08f5-ed09-4719-b7d8-cb6fdb1cd45f` is 96/1,024 Mi, Ready with zero
+restarts; its prior startup `memory.peak` was 544 Mi including cache and anon
+about 101 Mi after three OOM kills at 96/120 Mi. Current cainjector Pod UID
+`8d6b15d2-29de-4ac8-ba14-242cdc8e0c34` is 72/256 Mi, Ready with zero
+restarts; it previously OOM-looped at 72/96 Mi. Neither has a new cold-start
+measurement, so their retained limits are not reduced. The current Nextcloud
+cron row is scoped to the `nextcloud` workload and `nextcloud-cron` container;
+the landed OCE-947/OCE-1050 work is reused, not duplicated.
+
+The contract path is:
+
+```mermaid
+flowchart LR
+  F[Live container finding] --> I[Match namespace, top owner and exact container]
+  I --> R{Listed ratio at or below max?}
+  R -->|yes| L[Report listed exception]
+  R -->|no or no limit| T[Keep ratio finding]
+  I -->|no row matches live container| S[Report exception_stale once]
+  P[peak_over_request, OOM and gaps] --> U[Remain visible]
+  classDef green fill:#2d5016,color:#fff
+  classDef blue fill:#1e3a5f,color:#fff
+  classDef purple fill:#7b1fa2,color:#fff
+  classDef brown fill:#8b4513,color:#fff
+  class F,I blue
+  class L green
+  class T,S,U brown
+  class R purple
+```
+
 ### Ceph mechanisms and chart paths
 
-For the OSD, `cephClusterSpec.resources.osd.requests.memory` is the cache
-target. B3 sets it to `<request>`; Rook passes it into Ceph as
-`--osd-memory-target`. The separate OSD limit is `<limit>` from live P and
-provides headroom for non-cache allocations. Do not infer an OSD request from
-P.
+For the OSD, `cephClusterSpec.resources.osd.requests.memory` is intended as
+the cache target. The Pod exposes `POD_MEMORY_REQUEST`, and the source wiring
+passes it as `--osd-memory-target`; however, OCE-1392's read-only check saw a
+global 1,536 Mi target while the Pod request was 1,280 Mi, and did not verify
+the effective per-daemon value. Keep that linkage unresolved until the daemon
+setting is read directly. The 2,928 Mi limit stays; the monitor's
+`peak_over_request` finding stays visible, and no target or request is lowered
+to silence it. Do not infer an OSD request from P.
 
 For MDS, the Rook limit is `<limit>` and Rook derives
 `mds_cache_memory_limit` as 0.5 × that limit (`<cache-limit>`). B3 does not
