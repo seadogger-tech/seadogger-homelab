@@ -241,7 +241,6 @@ dnsmasq:
   customDnsEntries:
     - address=/ceph.seadogger-homelab/192.168.1.241
     - address=/jellyfin.seadogger-homelab/192.168.1.241
-    - address=/nextcloud.seadogger-homelab/192.168.1.241
     - address=/pihole.seadogger-homelab/192.168.1.241
     - address=/argocd.seadogger-homelab/192.168.1.241
     - address=/portal.seadogger-homelab/192.168.1.241
@@ -249,7 +248,6 @@ dnsmasq:
     - address=/mealie.seadogger-homelab/192.168.1.241
     - address=/velero.seadogger-homelab/192.168.1.241
     - address=/traefik.seadogger-homelab/192.168.1.241
-    - address=/ember-trail.seadogger-homelab/192.168.1.241
     - address=/octoprint.seadogger-homelab/192.168.1.77
     - address=/hdhomerun.seadogger-homelab/192.168.1.70
     - address=/stellarmate.seadogger-homelab/192.168.1.206

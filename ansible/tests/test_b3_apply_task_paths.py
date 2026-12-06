@@ -97,12 +97,5 @@ class CertManagerApply(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
 
 
-class S3BackupSchedule(unittest.TestCase):
-    def test_runs_at_03_00_new_york(self):
-        spec = yaml.safe_load((CORE / "deployments/nextcloud/s3-backup-cronjob.yaml").read_text())["spec"]
-        self.assertEqual(spec["schedule"], "0 3 * * *")
-        self.assertEqual(spec["timeZone"], "America/New_York")
-
-
 if __name__ == "__main__":
     unittest.main()
