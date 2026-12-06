@@ -1,0 +1,61 @@
+---
+# Worker-node Rook-Ceph cleanup and strict partition-3-only wipe.
+# SAFETY: /dev/nvme0n1p1 is /boot/firmware and /dev/nvme0n1p2 is Debian rootfs.
+# ONLY /dev/nvme0n1p3 may ever be wiped or formatted.
+- name: Clean Ceph host artifacts and wipe ONLY /dev/nvme0n1p3 on worker nodes
+  vars:
+    rook_ceph_osd_partition: "{{ local_path_storage_partition | default('/dev/nvme0n1p3') }}"
+  block:
+    - name: Require explicit confirm_rook_ceph_teardown=true flag
+      ansible.builtin.assert:
+        that:
+          - confirm_rook_ceph_teardown | default(false) | bool
+        fail_msg: >-
+          Refusing to wipe worker OSD partition without -e confirm_rook_ceph_teardown=true.
+
+    - name: Assert target OSD device is strictly partition 3 (/dev/nvme0n1p3)
+      ansible.builtin.assert:
+        that:
+          - rook_ceph_osd_partition == '/dev/nvme0n1p3'
+          - rook_ceph_osd_partition is match('^/dev/nvme[0-9]+n[0-9]+p[0-9]+$')
+        fail_msg: >-
+          Refusing to wipe {{ rook_ceph_osd_partition }}: MUST be /dev/nvme0n1p3
+          (never whole disk /dev/nvme0n1).
+
+    - name: Verify /dev/nvme0n1p3 is not currently mounted
+      ansible.builtin.command:
+        cmd: "findmnt -rn -S {{ rook_ceph_osd_partition }}"
+      register: p3_mounted
+      failed_when: false
+      changed_when: false
+
+    - name: Abort if /dev/nvme0n1p3 is already mounted
+      ansible.builtin.assert:
+        that:
+          - p3_mounted.stdout | trim == ''
+        fail_msg: >-
+          Refusing to wipe {{ rook_ceph_osd_partition }} because it is currently
+          mounted: {{ p3_mounted.stdout }}
+
+    - name: Remove only Ceph device-mapper entries and /var/lib/rook
+      ansible.builtin.shell: |
+        set -euo pipefail
+        for dm in /dev/mapper/ceph--*; do
+          if [ -e "$dm" ]; then
+            dmsetup remove "$dm"
+          fi
+        done
+        rm -rf /var/lib/rook /dev/ceph-* /dev/mapper/ceph--*
+      args:
+        executable: /bin/bash
+
+    - name: Wipe Ceph BlueStore signatures on partition /dev/nvme0n1p3 only
+      ansible.builtin.shell: |
+        set -euo pipefail
+        wipefs -af "{{ rook_ceph_osd_partition }}"
+        dd if=/dev/zero of="{{ rook_ceph_osd_partition }}" bs=1M count=100 oflag=direct,dsync
+        blkdiscard "{{ rook_ceph_osd_partition }}" || true
+        partprobe /dev/nvme0n1
+      args:
+        executable: /bin/bash
+  tags: [rook_ceph_teardown]

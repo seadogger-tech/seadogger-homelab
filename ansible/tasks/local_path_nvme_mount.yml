@@ -1,0 +1,77 @@
+---
+# Format and mount worker data partition /dev/nvme0n1p3 as ext4 at
+# /var/lib/rancher/k3s/storage for k3s's built-in local-path provisioner.
+#
+# SAFETY: Worker OS partitions live on /dev/nvme0n1p1 (/boot/firmware) and
+# /dev/nvme0n1p2 (rootfs). This task MUST target ONLY /dev/nvme0n1p3.
+- name: Configure worker NVMe partition 3 for k3s local-path storage
+  vars:
+    local_path_nvme_partition: "{{ local_path_storage_partition | default('/dev/nvme0n1p3') }}"
+    local_path_mount_dir: /var/lib/rancher/k3s/storage
+    rclone_cache_dir: "{{ jellyfin_rclone_cache_dir | default('/var/lib/rancher/k3s/storage/rclone-cache') }}"
+  block:
+    - name: Assert target device is strictly a partition (/dev/nvme0n1p3)
+      ansible.builtin.assert:
+        that:
+          - local_path_nvme_partition == '/dev/nvme0n1p3'
+          - local_path_nvme_partition is match('^/dev/nvme[0-9]+n[0-9]+p[0-9]+$')
+        fail_msg: >-
+          Refusing to format/mount {{ local_path_nvme_partition }}: must be
+          /dev/nvme0n1p3 (never a whole-disk device).
+
+    - name: Verify /dev/nvme0n1p3 block device exists
+      ansible.builtin.stat:
+        path: "{{ local_path_nvme_partition }}"
+      register: nvme_p3_stat
+
+    - name: Fail if /dev/nvme0n1p3 does not exist
+      ansible.builtin.assert:
+        that:
+          - nvme_p3_stat.stat.exists
+          - nvme_p3_stat.stat.isblk
+        fail_msg: "{{ local_path_nvme_partition }} is missing or not a block device."
+
+    - name: Check existing filesystem type on /dev/nvme0n1p3
+      ansible.builtin.command:
+        cmd: "blkid -s TYPE -o value {{ local_path_nvme_partition }}"
+      register: nvme_p3_fstype
+      failed_when: false
+      changed_when: false
+
+    - name: Format /dev/nvme0n1p3 as ext4 if not already ext4
+      ansible.builtin.command:
+        cmd: "mkfs.ext4 -F -L k3s-storage {{ local_path_nvme_partition }}"
+      when: nvme_p3_fstype.stdout | trim != 'ext4'
+
+    - name: Read ext4 UUID for /dev/nvme0n1p3
+      ansible.builtin.command:
+        cmd: "blkid -s UUID -o value {{ local_path_nvme_partition }}"
+      register: nvme_p3_uuid
+      changed_when: false
+
+    - name: Ensure /var/lib/rancher/k3s/storage mount directory exists
+      ansible.builtin.file:
+        path: "{{ local_path_mount_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Mount /dev/nvme0n1p3 at /var/lib/rancher/k3s/storage via /etc/fstab
+      ansible.posix.mount:
+        path: "{{ local_path_mount_dir }}"
+        src: "UUID={{ nvme_p3_uuid.stdout | trim }}"
+        fstype: ext4
+        opts: defaults,noatime,nofail
+        passno: "2"
+        state: mounted
+
+    - name: Create 200 GB NVMe rclone VFS cache directory on obiwan.local
+      ansible.builtin.file:
+        path: "{{ rclone_cache_dir }}"
+        state: directory
+        owner: "1000"
+        group: "1000"
+        mode: '0755'
+      when: inventory_hostname == 'obiwan.local'
+  tags: [local_path_storage]

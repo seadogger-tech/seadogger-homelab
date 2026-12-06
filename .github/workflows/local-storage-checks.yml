@@ -1,0 +1,52 @@
+name: Local storage and teardown checks
+
+on:
+  pull_request:
+    paths:
+      - 'deployments/local-storage/**'
+      - 'deployments/jellyfin/**'
+      - 'deployments/mealie/**'
+      - 'deployments/home-assistant/**'
+      - 'deployments/pihole/**'
+      - 'ansible/main.yml'
+      - 'ansible/rook_ceph_teardown.yml'
+      - 'ansible/example.config.yml'
+      - 'ansible/tasks/local_path_*.yml'
+      - 'ansible/tasks/rook_ceph_teardown_*.yml'
+      - '.github/workflows/local-storage-checks.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'deployments/local-storage/**'
+      - 'deployments/jellyfin/**'
+      - 'deployments/mealie/**'
+      - 'deployments/home-assistant/**'
+      - 'deployments/pihole/**'
+      - 'ansible/main.yml'
+      - 'ansible/rook_ceph_teardown.yml'
+      - 'ansible/example.config.yml'
+      - 'ansible/tasks/local_path_*.yml'
+      - 'ansible/tasks/rook_ceph_teardown_*.yml'
+      - '.github/workflows/local-storage-checks.yml'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: azure/setup-helm@v4
+      - name: Install Ansible and PyYAML
+        run: |
+          pip install --quiet ansible-core pyyaml
+          ansible-galaxy collection install ansible.posix kubernetes.core
+      - name: Run local-path-retain and teardown contract tests
+        run: python3 -m unittest discover -s deployments/local-storage/tests -v
+      - name: Ansible syntax-check main.yml and rook_ceph_teardown.yml
+        run: |
+          cp ansible/example.config.yml ansible/config.yml
+          ansible-playbook --syntax-check -i ansible/hosts.ini ansible/main.yml
+          ansible-playbook --syntax-check -i ansible/hosts.ini ansible/rook_ceph_teardown.yml
+          rm -f ansible/config.yml
