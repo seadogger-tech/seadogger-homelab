@@ -387,7 +387,6 @@
   loop:
     - "ceph-dashboard-certificate.yml"
     - "argocd-certificate.yml"
-    - "nextcloud-certificate.yml"
     - "jellyfin-certificate.yml"
     - "pihole-certificate.yml"
     - "traefik-dashboard-certificate.yml"
@@ -404,7 +403,6 @@
   loop:
     - "ceph-dashboard-certificate.yml"
     - "argocd-certificate.yml"
-    - "nextcloud-certificate.yml"
     - "jellyfin-certificate.yml"
     - "pihole-certificate.yml"
     - "traefik-dashboard-certificate.yml"
@@ -420,7 +418,6 @@
   loop:
     - "ceph-dashboard-certificate.yml"
     - "argocd-certificate.yml"
-    - "nextcloud-certificate.yml"
     - "jellyfin-certificate.yml"
     - "pihole-certificate.yml"
     - "traefik-dashboard-certificate.yml"

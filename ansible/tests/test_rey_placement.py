@@ -119,29 +119,11 @@ class TestRequiredPlacement(unittest.TestCase):
         values = read_yaml(CORE / "deployments/pihole/pihole-values.yaml")
         assert_required_hosts(self, values["affinity"], None)
 
-        nextcloud = read_yaml(CORE / "deployments/nextcloud/nextcloud-values.yaml")
-        assert_required_hosts(self, nextcloud["affinity"], WORKERS)
-
-        for relative, kinds in (
-            ("deployments/jellyfin/xmltv-proxy.yaml", {"Deployment"}),
-            ("deployments/nextcloud/s3-backup-cronjob.yaml", {"CronJob"}),
-            ("deployments/nextcloud/postgresql/backup-cronjob.yaml", {"CronJob"}),
-            ("deployments/nextcloud/postgresql/statefulset.yaml", {"StatefulSet"}),
-            ("deployments/nextcloud/redis/deployment.yaml", {"Deployment"}),
-        ):
-            documents = [doc for doc in yaml.safe_load_all((CORE / relative).read_text()) if doc]
-            workloads = [doc for doc in documents if doc.get("kind") in kinds]
-            self.assertTrue(workloads, relative)
-            for workload in workloads:
-                with self.subTest(file=relative, kind=workload["kind"]):
-                    assert_required_hosts(self, pod_spec(workload)["affinity"],
-                                          WORKERS if relative.endswith(("nextcloud-values.yaml", "statefulset.yaml", "deployment.yaml")) else None)
-
-        db = read_yaml(CORE / "deployments/nextcloud/postgresql/statefulset.yaml")["spec"]["template"]["spec"]["affinity"]["nodeAffinity"]
-        preferred = db["preferredDuringSchedulingIgnoredDuringExecution"]
-        self.assertEqual(preferred[0]["preference"]["matchExpressions"][0]["values"], ["obiwan.local"])
-        redis = read_yaml(CORE / "deployments/nextcloud/redis/deployment.yaml")["spec"]["template"]["spec"]["affinity"]["nodeAffinity"]
-        self.assertEqual(redis["preferredDuringSchedulingIgnoredDuringExecution"][0]["preference"]["matchExpressions"][0]["values"], ["anakin.local"])
+        documents = [doc for doc in yaml.safe_load_all((CORE / "deployments/jellyfin/xmltv-proxy.yaml").read_text()) if doc]
+        workloads = [doc for doc in documents if doc.get("kind") == "Deployment"]
+        self.assertTrue(workloads, "deployments/jellyfin/xmltv-proxy.yaml")
+        for workload in workloads:
+            assert_required_hosts(self, pod_spec(workload)["affinity"], None)
 
     def test_metallb_controller_excludes_rey_and_speaker_values_are_unchanged(self):
         current = read_yaml(CORE / "ansible/vars/metallb_helm_values.yml")["metallb_helm_values"]
@@ -245,14 +227,6 @@ class TestRequiredPlacement(unittest.TestCase):
         for workload in workloads:
             with self.subTest(workload=workload["metadata"]["name"]):
                 assert_required_hosts(self, pod_spec(workload)["affinity"], None)
-
-    @unittest.skipUnless(shutil.which("helm"), "helm not installed")
-    def test_nextcloud_render_applies_required_placement(self):
-        docs = helm_docs("nextcloud", "https://nextcloud.github.io/helm/", "8.9.1",
-                         CORE / "deployments/nextcloud/nextcloud-values.yaml")
-        deployment = next(doc for doc in docs if doc.get("kind") == "Deployment"
-                          and doc["metadata"]["name"].endswith("nextcloud"))
-        assert_required_hosts(self, pod_spec(deployment)["affinity"], WORKERS)
 
     @unittest.skipUnless(shutil.which("helm"), "helm not installed")
     def test_rook_render_contains_controller_plugin_affinity_in_operator_config(self):
