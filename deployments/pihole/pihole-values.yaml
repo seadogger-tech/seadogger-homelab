@@ -33,14 +33,15 @@ serviceDns:
 serviceDHCP:
   enabled: false
 
-# Pi-hole can run on any node except the node reserved for Paperclip.
+# Pinned to rey.local alongside Home Assistant so Pi-hole's local-path-retain
+# gravity.db PVC binds deterministically to rey.local's 4 TB NVMe.
 affinity:
   nodeAffinity:
     requiredDuringSchedulingIgnoredDuringExecution:
       nodeSelectorTerms:
         - matchExpressions:
             - key: kubernetes.io/hostname
-              operator: NotIn
+              operator: In
               values: [rey.local]
 
 # DNS over HTTPS configuration
@@ -134,7 +135,7 @@ doh:
 persistentVolumeClaim:
   enabled: true
   size: 10Gi
-  storageClass: "ceph-block-data"
+  storageClass: "local-path-retain"
 
 # Basic resource configuration
 resources:

@@ -14,8 +14,8 @@ replicaCount: 1
 # pod behind the normal CNI overlay regardless of Service type (a
 # ClusterIP/LoadBalancer only proxies unicast traffic to a stable address,
 # it can't bridge multicast onto the pod's network namespace). Pinned to
-# yoda via nodeSelector below so HA's real IP (yoda's 192.168.1.95) stays
-# stable across restarts instead of following whichever node it lands on.
+# rey.local via nodeSelector below so HA keeps a stable LAN IP (192.168.1.98)
+# and binds its local-path-retain PVC onto rey.local's 4 TB NVMe.
 hostNetwork: true
 # Required when hostNetwork is true - otherwise the pod loses in-cluster
 # DNS resolution (e.g. pihole-web.pihole.svc.cluster.local) while gaining
@@ -23,7 +23,7 @@ hostNetwork: true
 dnsPolicy: ClusterFirstWithHostNet
 
 nodeSelector:
-  kubernetes.io/hostname: yoda
+  kubernetes.io/hostname: rey.local
 
 service:
   type: ClusterIP
@@ -31,7 +31,7 @@ service:
 
 persistence:
   enabled: true
-  storageClass: ceph-block-data
+  storageClass: local-path-retain
   accessMode: ReadWriteOnce
   size: 10Gi
 

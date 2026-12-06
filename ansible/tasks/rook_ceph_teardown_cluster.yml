@@ -1,0 +1,171 @@
+---
+# Safe Rook-Ceph cluster teardown tasks executed on control_plane.
+# Follows Rook v1.18 teardown ordering using native Ansible kubernetes.core tasks:
+#   1. Confirm no Ceph PVCs remain bound to running workloads
+#   2. Delete Retained Ceph PVs, Ceph StorageClasses, CephFilesystem (preservePoolsOnDelete=false), CephBlockPool
+#   3. Arm CephCluster cleanupPolicy confirmation WITHOUT disk-sanitizing options, then delete CephCluster
+#   4. Uninstall Helm charts: rook-ceph-cluster FIRST, then rook-ceph operator
+#   5. Delete rook-ceph IngressRoutes, Namespace, and Rook/CSI/ObjectBucket CRDs
+- name: Safe Rook-Ceph cluster teardown
+  vars:
+    k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
+  environment:
+    KUBECONFIG: "{{ k3s_kubeconfig }}"
+  block:
+    - name: Require explicit confirm_rook_ceph_teardown=true flag
+      ansible.builtin.assert:
+        that:
+          - confirm_rook_ceph_teardown | default(false) | bool
+        fail_msg: >-
+          Refusing to tear down Rook-Ceph without -e confirm_rook_ceph_teardown=true.
+
+    - name: Check for remaining Ceph PVCs across all namespaces
+      ansible.builtin.shell: >-
+        kubectl get pvc -A --no-headers |
+        grep -E 'ceph-block-data|ceph-fs-data|jellyfin-media-ro' || true
+      register: remaining_ceph_pvcs
+      changed_when: false
+
+    - name: Abort if Ceph PVCs still exist unless explicitly overridden
+      ansible.builtin.assert:
+        that:
+          - remaining_ceph_pvcs.stdout | trim == '' or (allow_teardown_with_ceph_pvcs | default(false) | bool)
+        fail_msg: >-
+          Ceph PVCs still exist. Quiesce workloads, verify Velero GCS backup, and
+          delete Ceph PVCs first (or pass -e allow_teardown_with_ceph_pvcs=true):
+          {{ remaining_ceph_pvcs.stdout }}
+
+    - name: Delete Released Ceph PersistentVolumes and clear stuck PV finalizers
+      ansible.builtin.shell: |
+        set -euo pipefail
+        for sc in ceph-block-data ceph-fs-data-ec ceph-fs-data-replicated; do
+          for pv in $(kubectl get pv -o jsonpath="{range .items[?(@.spec.storageClassName==\"$sc\")]}{.metadata.name}{\"\n\"}{end}" 2>/dev/null || true); do
+            kubectl delete pv "$pv" --ignore-not-found --wait=false || true
+            kubectl patch pv "$pv" --type=json -p '[{"op":"remove","path":"/metadata/finalizers"}]' 2>/dev/null || true
+          done
+        done
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Delete Ceph StorageClasses
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k3s_kubeconfig }}"
+        state: absent
+        api_version: storage.k8s.io/v1
+        kind: StorageClass
+        name: "{{ item }}"
+      loop:
+        - ceph-block-data
+        - ceph-fs-data-replicated
+        - ceph-fs-data-ec
+        - rook-ceph-nfs
+      ignore_errors: true
+
+    - name: Disable preservePoolsOnDelete on CephFilesystem ceph-fs
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k3s_kubeconfig }}"
+        state: present
+        merge_type: merge
+        definition:
+          apiVersion: ceph.rook.io/v1
+          kind: CephFilesystem
+          metadata:
+            name: ceph-fs
+            namespace: rook-ceph
+          spec:
+            preservePoolsOnDelete: false
+      ignore_errors: true
+
+    # Confirmation ONLY — never set disk-sanitizing options because worker OS
+    # boot and root partitions share /dev/nvme0n1 with partition 3.
+    - name: Arm CephCluster cleanupPolicy confirmation (without disk wipe)
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k3s_kubeconfig }}"
+        state: present
+        merge_type: merge
+        definition:
+          apiVersion: ceph.rook.io/v1
+          kind: CephCluster
+          metadata:
+            name: rook-ceph
+            namespace: rook-ceph
+          spec:
+            cleanupPolicy:
+              confirmation: yes-really-destroy-data
+              allowUninstallWithVolumes: true
+      ignore_errors: true
+
+    - name: Delete CephFilesystem, CephBlockPool, and CephCluster in safe order
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k3s_kubeconfig }}"
+        state: absent
+        api_version: ceph.rook.io/v1
+        kind: "{{ item.kind }}"
+        name: "{{ item.name }}"
+        namespace: rook-ceph
+        wait: true
+        wait_timeout: "{{ item.timeout }}"
+      loop:
+        - { kind: CephFilesystem, name: ceph-fs, timeout: 180 }
+        - { kind: CephBlockPool, name: ceph-block-data, timeout: 180 }
+        - { kind: CephCluster, name: rook-ceph, timeout: 300 }
+      ignore_errors: true
+
+    - name: Strip stuck finalizers on Ceph custom resources if still terminating
+      kubernetes.core.k8s_json_patch:
+        kubeconfig: "{{ k3s_kubeconfig }}"
+        api_version: ceph.rook.io/v1
+        kind: "{{ item.kind }}"
+        name: "{{ item.name }}"
+        namespace: rook-ceph
+        patch:
+          - op: remove
+            path: /metadata/finalizers
+      loop:
+        - { kind: CephFilesystem, name: ceph-fs }
+        - { kind: CephBlockPool, name: ceph-block-data }
+        - { kind: CephCluster, name: rook-ceph }
+      ignore_errors: true
+
+    - name: Uninstall Rook-Ceph Helm releases in strict order (cluster first, then operator)
+      kubernetes.core.helm:
+        kubeconfig: "{{ k3s_kubeconfig }}"
+        name: "{{ item }}"
+        release_namespace: rook-ceph
+        state: absent
+        wait: true
+        wait_timeout: 5m
+      loop:
+        - rook-ceph-cluster
+        - rook-ceph
+      ignore_errors: true
+
+    - name: Delete IngressRoutes in rook-ceph namespace
+      ansible.builtin.command:
+        cmd: kubectl -n rook-ceph delete ingressroute --all --ignore-not-found
+      failed_when: false
+      changed_when: false
+
+    - name: Delete rook-ceph namespace
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k3s_kubeconfig }}"
+        state: absent
+        api_version: v1
+        kind: Namespace
+        name: rook-ceph
+        wait: true
+        wait_timeout: 300
+      ignore_errors: true
+
+    - name: Delete Rook-Ceph, Ceph-CSI, and ObjectBucket CRDs
+      ansible.builtin.shell: |
+        set -euo pipefail
+        crds=$(kubectl get crd -o name | grep -E 'ceph\.rook\.io|csi\.ceph\.io|objectbucket\.io' || true)
+        if [ -n "$crds" ]; then
+          echo "$crds" | xargs -r kubectl delete --ignore-not-found
+        fi
+      args:
+        executable: /bin/bash
+      changed_when: false
+  tags: [rook_ceph_teardown]
