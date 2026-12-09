@@ -3,6 +3,63 @@
 # ADR Index
 
 ![accent-divider](images/accent-divider.svg)
+### ADR-013: Homelab Encryption Strategy (In-Transit and At-Rest)
+
+- **Status:** Accepted
+- **Date:** 2026-12-08
+
+#### Context
+
+The homelab serves internal applications on the LAN and over WireGuard, backs up stateful Kubernetes volumes to cloud object storage, and connects to external APIs. Every layer needs clear, verifiable encryption boundaries without exposing internal services directly to the public internet or committing credentials to git.
+
+#### Decision
+
+Enforce encryption across four distinct layers:
+
+1. **In-Transit (LAN & Remote Access):** Every internal web service is terminated by Traefik over HTTPS (`websecure`) using leaf certificates issued automatically by `cert-manager` from the two-tier Internal PKI (`internal-local-issuer`, signed by an offline Root CA and an in-cluster Intermediate CA). Plain HTTP (`web`) routes exist only to redirect to HTTPS. Remote access uses WireGuard or an outbound-only Cloudflare Tunnel with constant-time shared-token authentication — no inbound ports are opened on the router.
+2. **At-Rest (Off-Cluster Backups):** Velero uploads Kubernetes PVC snapshots via Kopia with client-side repository encryption enabled before bytes leave the cluster to cloud object storage (`us-east1` GCS Standard). Storage-side encryption (Google-managed AES-256) adds a second layer at rest.
+3. **At-Rest (Media & Archives):** Bulk media and retired-app archives live in Google Drive over HTTPS/TLS with provider-managed encryption at rest; read-only mounts (`rclone`) prevent media consumers from mutating archives.
+4. **Secrets & Configuration:** Live secrets live only in Kubernetes Secrets, gitignored `ansible/config.yml` files (encrypted with Ansible Vault when archived), or cloud Secret Manager — never in public or private git repositories.
+
+```mermaid
+flowchart LR
+    Client["Client Device (LAN / WireGuard)"] -->|"HTTPS (Internal PKI Leaf Cert)"| Traefik["Traefik Ingress (websecure)"]
+    Traefik -->|"Cluster Network"| Apps["Homelab Workloads (k3s)"]
+    Apps -->|"Kopia Client-Side AES-256 + TLS"| GCS["Off-Cluster Backups (GCS Standard)"]
+    Apps -->|"TLS + OAuth2 (RO/RW Scoped)"| GDrive["Google Drive Media & Archives"]
+    CM["cert-manager (internal-local-issuer)"] -.->|"Issues *-local-tls Secrets"| Traefik
+    RootCA["Offline Root CA"] -.->|"Signs"| CM
+
+    style Client fill:#1e3a5f,color:#ffffff
+    style Traefik fill:#2d5016,color:#ffffff
+    style Apps fill:#2d5016,color:#ffffff
+    style GCS fill:#7b1fa2,color:#ffffff
+    style GDrive fill:#7b1fa2,color:#ffffff
+    style CM fill:#8b4513,color:#ffffff
+    style RootCA fill:#8b4513,color:#ffffff
+```
+
+#### Verification Procedure
+
+Operators can confirm all four boundaries at any time:
+
+```bash
+# 1. All cert-manager Certificates must report READY=True
+kubectl get certificates -A
+
+# 2. Every websecure IngressRoute must reference a *-local-tls Secret
+kubectl get ingressroutes -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,ENTRYPOINTS:.spec.entryPoints,TLS:.spec.tls.secretName
+
+# 3. All Velero Kopia BackupRepositories must be Ready (client-side encrypted)
+kubectl -n velero get backuprepositories -o custom-columns=NAME:.metadata.name,TYPE:.spec.repositoryType,PHASE:.status.phase
+```
+
+#### Consequences
+
+- Client devices must trust the Internal Root CA once to avoid browser TLS warnings.
+- Off-cluster backups remain confidential even if cloud bucket credentials are exposed, provided the Kopia repository encryption key is kept separately from the bucket.
+
+![accent-divider](images/accent-divider.svg)
 ### ADR-012: Migrate the Portal to the Home Assistant Dashboard
 
 - **Status:** In Progress

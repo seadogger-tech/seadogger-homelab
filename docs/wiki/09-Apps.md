@@ -221,8 +221,6 @@ The script lives in `seadogger-homelab-pro/core/useful_scripts/fetch_hdhomerun_g
 - **[[08-Security-and-Certificates]]** - Application TLS certificates
 
 **Setup Guides:**
-- [#34 - Get passwords](https://github.com/seadogger-tech/seadogger-homelab/issues/34)
-- [#35 - PiHole whitelist](https://github.com/seadogger-tech/seadogger-homelab/issues/35)
-- [#37 - Jellyfin XMLTV](https://github.com/seadogger-tech/seadogger-homelab/issues/37)
-- [#38 - Nextcloud setup](https://github.com/seadogger-tech/seadogger-homelab/issues/38)
-- [#39 - N8N workflows](https://github.com/seadogger-tech/seadogger-homelab/issues/39)
+- **[[17-Runbooks#retrieving-service-admin-passwords|Retrieving Service Admin Passwords]]**
+- **[[17-Runbooks#pi-hole-whitelist--gravity-management|Pi-hole Whitelist & Gravity Management]]**
+- **[[20-HDHomeRun-Guide#apple-tv-client-setup|Jellyfin Apple TV, HDHomeRun & XMLTV Guide]]**

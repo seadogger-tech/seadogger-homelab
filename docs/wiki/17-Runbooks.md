@@ -264,6 +264,47 @@ Use only after diagnosis and explicit approval of the selected application and P
 - Do not commit real credentials. Use Ansible Vault for secrets and GitHub Actions secrets for CI.
 - If secrets were previously committed, rotate immediately and remove from repo history if necessary.
 
+### Retrieving Service Admin Passwords
+Use `kubectl` from an operator workstation to inspect initial or managed service credentials without storing plaintext passwords in git:
+
+```bash
+# ArgoCD initial admin password
+kubectl -n argocd get secret argocd-initial-admin-secret \
+  -o jsonpath='{.data.password}' | base64 -d && echo
+
+# Pi-hole admin web password
+kubectl -n pihole get secret pihole-password \
+  -o jsonpath='{.data.password}' | base64 -d && echo
+
+# Inspect secret keys for any other application namespace
+kubectl -n <NAMESPACE> get secrets
+kubectl -n <NAMESPACE> get secret <SECRET_NAME> \
+  -o jsonpath='{.data.<KEY>}' | base64 -d && echo
+```
+
+If a service uses user-managed accounts created on first boot (such as Home Assistant, Jellyfin, Mealie, or Paperclip), credentials live inside that application's persistent database and password resets follow the application's own CLI inside its pod.
+
+![accent-divider](images/accent-divider.svg)
+## Pi-hole Whitelist & Gravity Management
+When a legitimate domain is blocked by an adlist (for example telemetry or cloud API endpoints required by tooling), verify the block first and add an exact allowlist entry rather than disabling blocking globally:
+
+```bash
+# 1. Check whether Pi-hole is blocking a domain and which list matched
+POD=$(kubectl -n pihole get pod -l app=pihole -o jsonpath='{.items[0].metadata.name}')
+kubectl -n pihole exec "$POD" -c pihole -- pihole -q <DOMAIN>
+
+# 2. Add an exact domain to the allowlist (Pi-hole v6)
+kubectl -n pihole exec "$POD" -c pihole -- pihole allow <DOMAIN> --comment "<REASON>"
+
+# 3. Remove a domain from the allowlist later if no longer needed
+kubectl -n pihole exec "$POD" -c pihole -- pihole allow -d <DOMAIN>
+
+# 4. Rebuild gravity after editing blocklist subscriptions
+kubectl -n pihole exec "$POD" -c pihole -- pihole -g
+```
+
+You can also manage exact and regex allowlist entries in the Pi-hole web UI under **Domains → Allow**. Always verify DNS resolution from a LAN client after allowlisting (`dig @<PIHOLE_DNS_IP> <DOMAIN> A`).
+
 ![accent-divider](images/accent-divider.svg)
 ## Edit a Home Assistant Dashboard via Code
 Don't hand-edit `/config/.storage/lovelace.dashboard_<name>` directly — HA

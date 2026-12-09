@@ -72,6 +72,7 @@ Monitor, maintain, and troubleshoot your homelab.
 | **[[15-CI-CD-and-GitHub-Actions]]** | Continuous integration and deployment |
 | **[[17-Runbooks]]** | Operational runbooks and procedures |
 | **[[30-Cluster-Resource-Monitor]]** | Host housekeeping, container metrics and resource-monitor history |
+| **[[31-Paperclip-Operations]]** | Paperclip agent control plane access, secrets, upgrades, and Velero restore runbook |
 
 ### 🧠 Knowledge
 Deep dives, design decisions, and planning.
