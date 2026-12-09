@@ -1,7 +1,7 @@
 ![wiki-banner.svg](images/wiki-banner.svg)
 # Bootstrap & Cold Start (IaC)
 
-A streamlined, playbook-aligned path to stand up (or reset) the cluster.
+A streamlined, playbook-aligned path to stand up (or reset) the cluster. For canonical application placement, stage/manual switches, Ansible task ordering, and ArgoCD Helm/Kustomize ownership, see **[[27-Deployment-and-Validation]]**.
 
 ![accent-divider.svg](images/accent-divider.svg)
 ## Pre‑flight (once per environment)
@@ -24,7 +24,7 @@ A streamlined, playbook-aligned path to stand up (or reset) the cluster.
 
 4) Optional — NVMe boot prep on Raspberry Pi 5
 - Hardware mount NVMe (POE HAT w/ PCIe); see photos in [[03-Hardware-and-Network]].
-- On each node, run the appropriate script from `seadogger-homelab/useful-scripts`:
+- On each node, run the appropriate script from `seadogger-homelab/useful_scripts`:
   - `partition_and_boot_NVMe_master_node.sh` (control plane)
   - `partition_and_boot_NVMe_worker_node.sh` (workers)
 - Set boot order to NVMe in `raspi-config` and verify with `lsblk`.

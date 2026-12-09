@@ -349,9 +349,5 @@ sequenceDiagram
 - **[[07-Networking-and-Ingress]]** - Traefik TLS termination
 - **[[04-Bootstrap-and-Cold-Start]]** - Internal PKI deployment
 - **[[02-Architecture]]** - C4 Network & Security diagram
+- **[[13-ADR-Index#adr-013-homelab-encryption-strategy-in-transit-and-at-rest|ADR-013: Homelab Encryption Strategy]]** - End-to-end in-transit & at-rest encryption architecture and verification commands
 - **[[21-Deployment-Dependencies]]** - Cert-manager dependency analysis
-
-**Related Issues:**
-- [#42 - Document encryption strategy](https://github.com/seadogger-tech/seadogger-homelab/issues/42) - Encryption ADR
-- [#25 - Encryption verification](https://github.com/seadogger-tech/seadogger-homelab/issues/25) - End-to-end encryption checks
-- [#48 - Deployment Dependencies](https://github.com/seadogger-tech/seadogger-homelab/issues/48) - Simplify PKI bootstrap

@@ -288,6 +288,20 @@ sequenceDiagram
 - No caching - always fetches fresh data
 
 ![accent-divider.svg](images/accent-divider.svg)
+## Apple TV Client Setup
+
+For smooth playback of both library media and HDHomeRun Live TV on Apple TV (tvOS):
+
+1. **Install a Jellyfin tvOS client:**
+   - **Swiftfin** (free, open-source official Jellyfin tvOS client) or **Infuse** (paid, widest direct-play codec support for MKV/MPEG-2 OTA streams).
+2. **Trust Internal TLS (if connecting via HTTPS):**
+   - Connect using `https://<JELLYFIN_HOST>` (install the homelab Internal Root CA profile via Apple Configurator / Profile URL on Apple TV if using strict TLS), or use the LAN HTTP service URL when direct-playing on the trusted home VLAN.
+3. **Configure Live TV & Guide in Jellyfin first:**
+   - Confirm the HDHomeRun tuner (`http://<HDHOMERUN_IP>`) and XMLTV proxy (`http://xmltv-proxy.jellyfin/xmltv.xml`) populate **Dashboard → Live TV → Guide** before opening Apple TV.
+4. **Direct Play settings:**
+   - Enable **Direct Play / Native Player** in the Apple TV app so the Raspberry Pi 5 cluster avoids unnecessary MPEG-2/H.264 software transcoding when streaming live OTA broadcasts.
+
+![accent-divider.svg](images/accent-divider.svg)
 ## See Also
 
 - **[[09-Apps]]** - Jellyfin application details

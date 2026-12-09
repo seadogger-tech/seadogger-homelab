@@ -38,6 +38,7 @@
 - [[27-Deployment-and-Validation]]
 - [[29-Pipeline-Canary]]
 - [[30-Cluster-Resource-Monitor]]
+- [[31-Paperclip-Operations]]
 
 ## 🧠 Knowledge
 - [[13-ADR-Index]]
