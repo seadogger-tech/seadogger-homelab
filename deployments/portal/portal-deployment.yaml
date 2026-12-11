@@ -90,7 +90,6 @@ data:
       <script>
         const APPS = [
           { name: "JellyFin", url: "https://jellyfin.seadogger-homelab/web", logo: "https://raw.githubusercontent.com/seadogger-tech/seadogger-homelab/refs/heads/master/assets/logos/jellyfin.svg" },
-          { name: "Nextcloud", url: "https://nextcloud.seadogger-homelab/login", logo: "https://raw.githubusercontent.com/seadogger-tech/seadogger-homelab/refs/heads/master/assets/logos/nextcloud.svg" },
           { name: "Pi‑hole", url: "https://pihole.seadogger-homelab/admin/login", logo: "https://raw.githubusercontent.com/seadogger-tech/seadogger-homelab/refs/heads/master/assets/logos/pi-hole.svg" },
           { name: "Ceph Dashboard", url: "https://ceph.seadogger-homelab/#/login", logo: "https://raw.githubusercontent.com/seadogger-tech/seadogger-homelab/refs/heads/master/assets/logos/ceph.svg" },
           { name: "Argo CD", url: "https://argocd.seadogger-homelab/login", logo: "https://raw.githubusercontent.com/seadogger-tech/seadogger-homelab/refs/heads/master/assets/logos/argocd.svg" },
