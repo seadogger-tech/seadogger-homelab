@@ -38,10 +38,11 @@ nextcloud_redis_password: ""
 manual_install_jellyfin: true
 manual_install_jellyfin_rclone_mount: false
 # VFS cache settings for obiwan.local's read-only Google Drive mount:
-# Use /var/cache/rclone-homemedia + 15G for the pilot while Rook-Ceph holds nvme0n1p3,
-# then move to /var/lib/rancher/k3s/storage/rclone-cache + 200G after nvme0n1p3 is reclaimed.
-jellyfin_rclone_cache_dir: "/var/cache/rclone-homemedia"
-jellyfin_rclone_cache_max_size: "15G"
+# Uses 200G on obiwan.local's reclaimed 4 TB NVMe (/dev/nvme0n1p3 mounted at
+# /var/lib/rancher/k3s/storage). Override to /var/cache/rclone-homemedia + 15G
+# only during pre-teardown pilots while Rook-Ceph still holds nvme0n1p3.
+jellyfin_rclone_cache_dir: "/var/lib/rancher/k3s/storage/rclone-cache"
+jellyfin_rclone_cache_max_size: "200G"
 manual_install_traefik_dashboard: true
 manual_install_nextcloud_s3_backup: true
 manual_install_home_assistant: true
@@ -163,7 +164,6 @@ infrastructure_cleanup_list:
 # --- Namespace Pre-cooking Configuration ---
 precook_namespaces:
   - {name: "argocd"}
-  - {name: "rook-ceph"}
   - {name: "pihole"}
   - {name: "nextcloud"}
   - {name: "jellyfin"}
@@ -185,7 +185,9 @@ enable_raspberry_pi_config: "{{ cold_start_stage_2_install_infrastructure | bool
 update_rpi_firmware: "{{ cold_start_stage_2_install_infrastructure | bool }}"
 enable_k3s_control_plane: "{{ cold_start_stage_2_install_infrastructure | bool }}"
 enable_k3s_workers: "{{ cold_start_stage_2_install_infrastructure | bool }}"
-enable_rook_ceph_part1: "{{ cold_start_stage_2_install_infrastructure | bool }}"
+enable_local_path_storage: "{{ cold_start_stage_2_install_infrastructure | bool }}"
+# Rook-Ceph is retired in favor of local-path-retain on /dev/nvme0n1p3; keep gated off by default.
+enable_rook_ceph_part1: false
 enable_metallb_native: "{{ cold_start_stage_2_install_infrastructure | bool }}"
 enable_argocd_native: "{{ cold_start_stage_2_install_infrastructure | bool }}"
 enable_internal_pki: "{{ cold_start_stage_2_install_infrastructure | bool }}"

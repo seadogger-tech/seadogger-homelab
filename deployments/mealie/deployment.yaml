@@ -18,6 +18,17 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/arch: arm64
+      # Pinned to obiwan.local so Mealie's local-path-retain SQLite PVC stays
+      # co-located on obiwan.local's reclaimed NVMe (/dev/nvme0n1p3).
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - obiwan.local
       containers:
         - name: mealie
           # Stock upstream mealie-recipes/mealie v3.30.0, pinned by the
