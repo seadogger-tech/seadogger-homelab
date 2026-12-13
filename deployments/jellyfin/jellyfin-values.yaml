@@ -40,10 +40,11 @@ controllers:
         env:
           TZ: America/New_York
         resources:
-          # Stage B3: request = P rounded up to 8Mi; limit 1.5x (P: Pro memory-sizing record)
-          # transcodes scale with concurrent streams, which the sampler window does not bound.
+          # Request sized to steady-state idle/streaming usage; limit raised to 2560Mi
+          # because full 12k+ Google Drive library scans (ffprobe on MKV/PGS subtitles)
+          # OOMKilled repeatedly at 1456Mi.
           requests: { cpu: "50m", memory: "968Mi" }
-          limits:   { cpu: "2",    memory: "1456Mi" }
+          limits:   { cpu: "2",    memory: "2560Mi" }
         securityContext:
           privileged: false
           allowPrivilegeEscalation: false

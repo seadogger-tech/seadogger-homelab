@@ -33,6 +33,9 @@ PIHOLE_EXCEPTION = {"request": 96, "limit": 1024}
 # Nextcloud cron sidecar: background jobs run to PHP's memory_limit, so the limit follows it (OCE-947).
 NEXTCLOUD_CRON_EXCEPTION = {"request": 96, "limit": 640}
 
+# Jellyfin: full Google Drive /media library scans (ffprobe on MKV/PGS subtitle streams) OOM-kill at 1456Mi.
+JELLYFIN_SCAN_EXCEPTION = {"request": 968, "limit": 2560}
+
 # name: (file, expected request, expected limit, allowed ratio)
 ROWS = {
     "nextcloud": ("nextcloud/nextcloud-values.yaml", 512, 640, 1.25),
@@ -40,7 +43,7 @@ ROWS = {
     "nextcloud-db": ("nextcloud/postgresql/statefulset.yaml", 192, 240, 1.25),
     "nextcloud-redis": ("nextcloud/redis/deployment.yaml", 64, 80, 1.25),
     "s3-sync": ("nextcloud/s3-backup-cronjob.yaml", 80, 104, 1.25),
-    "jellyfin": ("jellyfin/jellyfin-values.yaml", 968, 1456, 1.5),
+    "jellyfin": ("jellyfin/jellyfin-values.yaml", 968, 2560, 1.5),  # explicit exception, see JELLYFIN_SCAN_EXCEPTION
     "xmltv-proxy": ("jellyfin/xmltv-proxy.yaml", 48, 64, 1.5),
     "pihole": ("pihole/pihole-values.yaml", 96, 1024, 1.25),  # explicit exception, see PIHOLE_EXCEPTION
     "home-assistant": ("home-assistant/home-assistant-values.yaml", 1144, 1432, 1.25),
@@ -151,6 +154,10 @@ class TestRows(unittest.TestCase):
                                      (NEXTCLOUD_CRON_EXCEPTION["request"], NEXTCLOUD_CRON_EXCEPTION["limit"]))
                     self.assertGreaterEqual(limit, PHP_MEMORY_LIMIT_MI)
                     continue
+                if name == "jellyfin":
+                    self.assertEqual((request, limit),
+                                     (JELLYFIN_SCAN_EXCEPTION["request"], JELLYFIN_SCAN_EXCEPTION["limit"]))
+                    continue
                 self.assertLessEqual(limit, up8(ratio * request))
                 if ratio == 1.25 and request >= 64:
                     self.assertLessEqual(limit, up8(1.25 * request))
@@ -232,7 +239,7 @@ class TestRenders(unittest.TestCase):
         self.assertEqual(hosts[0]["values"], ["obiwan.local"])
         self.assertNotIn("preferredDuringSchedulingIgnoredDuringExecution", node)
         res = spec["containers"][0]["resources"]
-        self.assertEqual((mi(res["requests"]["memory"]), mi(res["limits"]["memory"])), (968, 1456))
+        self.assertEqual((mi(res["requests"]["memory"]), mi(res["limits"]["memory"])), (968, 2560))
 
 
 class TestWiki(unittest.TestCase):
