@@ -42,7 +42,8 @@ controllers:
         resources:
           # Request sized to steady-state idle/streaming usage; limit raised to 2560Mi
           # because full 12k+ Google Drive library scans (ffprobe on MKV/PGS subtitles)
-          # OOMKilled repeatedly at 1456Mi.
+          # OOMKilled repeatedly at 1456Mi. Keep Pro's resource-monitor/exceptions.yaml
+          # max_ratio in sync when changing limit/request here.
           requests: { cpu: "50m", memory: "968Mi" }
           limits:   { cpu: "2",    memory: "2560Mi" }
         securityContext:

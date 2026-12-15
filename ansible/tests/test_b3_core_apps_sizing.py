@@ -25,6 +25,8 @@ WIKI = CORE / "docs/wiki/05-GitOps-and-IaC.md"
 PIHOLE_EXCEPTION = {"request": 96, "limit": 1024}
 
 # Jellyfin: full Google Drive /media library scans (ffprobe on MKV/PGS subtitle streams) OOM-kill at 1456Mi.
+# Cross-repo coupling: any Core app limit/request ratio change > 1.5x must also update
+# seadogger-homelab-pro/deployments/resource-monitor/exceptions.yaml and verify deployments/tests/test_b3_core_peaks.py.
 JELLYFIN_SCAN_EXCEPTION = {"request": 968, "limit": 2560}
 
 # name: (file, expected request, expected limit, allowed ratio)
