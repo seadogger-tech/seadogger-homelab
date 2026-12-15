@@ -23,18 +23,6 @@ cold_start_stage_3_install_applications: true
 # --- Manual Install Toggles ---
 # Use these flags to deploy services individually when the Stage 3 master switch is false.
 manual_install_pihole: true
-manual_install_nextcloud: true
-# Opt-in dedicated target; staging does not convert or switch Nextcloud.
-manual_install_nextcloud_postgresql: false
-nextcloud_postgresql_revision: ""  # Reviewed, published 40-character Core commit.
-# Set distinct >=24-character passwords in private config.yml, never in Git.
-nextcloud_postgresql_admin_password: ""
-nextcloud_postgresql_password: ""
-# Stage Redis separately before enabling Nextcloud locking.
-manual_install_nextcloud_redis: false
-nextcloud_redis_revision: ""  # Reviewed, published 40-character Core commit.
-# Generate with `openssl rand -hex 32` and keep only in private config.yml.
-nextcloud_redis_password: ""
 manual_install_jellyfin: true
 manual_install_jellyfin_rclone_mount: false
 # VFS cache settings for obiwan.local's read-only Google Drive mount:
@@ -43,7 +31,6 @@ manual_install_jellyfin_rclone_mount: false
 jellyfin_rclone_cache_dir: "/var/cache/rclone-homemedia"
 jellyfin_rclone_cache_max_size: "15G"
 manual_install_traefik_dashboard: true
-manual_install_nextcloud_s3_backup: true
 manual_install_home_assistant: true
 manual_install_mealie: true
 manual_install_nut_ups: false
@@ -81,12 +68,6 @@ kubelet_image_gc_low: 50
 
 # --- Secrets ---
 dashboard_password: "YourSecurePasswordHere"
-
-# --- Nextcloud S3 Backup ---
-nextcloud_s3_backup_key_id: "YOUR_AWS_ACCESS_KEY_ID_HERE"
-nextcloud_s3_backup_access_key: "YOUR_AWS_SECRET_ACCESS_KEY_HERE"
-nextcloud_s3_backup_bucket: "YOUR_S3_BUCKET_NAME_HERE"
-nextcloud_s3_backup_region: "us-east-1"
 
 # --- HDHomeRun Credentials (for Jellyfin XMLTV Proxy) ---
 # Note: The XMLTV proxy deployment is managed in deployments/jellyfin/xmltv-proxy.yaml
@@ -150,7 +131,6 @@ gdrive_rclone_token_ro: "PASTE_RCLONE_READONLY_TOKEN_JSON"
 run_pod_cleanup: true
 pod_cleanup_list:
   - {name: "pihole", namespace: "pihole", selector: "app.kubernetes.io/name=pihole", delete_pvc: true}
-  - {name: "nextcloud", namespace: "nextcloud", selector: "app=nextcloud", delete_pvc: true}
   - {name: "jellyfin", namespace: "jellyfin", selector: "app=jellyfin", delete_pvc: true}
 
 # --- INFRASTRUCTURE CLEANUP ---
@@ -165,7 +145,6 @@ precook_namespaces:
   - {name: "argocd"}
   - {name: "rook-ceph"}
   - {name: "pihole"}
-  - {name: "nextcloud"}
   - {name: "jellyfin"}
 
 
@@ -201,17 +180,13 @@ enable_cert_manager_resources: false
 enable_traefik_resources: false
 
 # --- Stage 3: Application Deployment Variables ---
-enable_nextcloud_postgresql: "{{ cold_start_stage_3_install_applications | bool and manual_install_nextcloud_postgresql | bool }}"
-enable_nextcloud_redis: "{{ cold_start_stage_3_install_applications | bool and manual_install_nextcloud_redis | bool }}"
 # An application is enabled if the STAGE 3 master switch is ON, AND if its individual MANUAL switch is ON.
 enable_pihole: "{{ cold_start_stage_3_install_applications | bool and manual_install_pihole | bool }}"
-enable_nextcloud: "{{ cold_start_stage_3_install_applications | bool and manual_install_nextcloud | bool }}"
 enable_jellyfin: "{{ cold_start_stage_3_install_applications | bool and manual_install_jellyfin | bool }}"
 enable_jellyfin_rclone_mount: "{{ cold_start_stage_3_install_applications | bool and manual_install_jellyfin_rclone_mount | bool }}"
 enable_jellyfin_secrets: "{{ cold_start_stage_3_install_applications | bool and manual_install_jellyfin | bool }}"
 enable_jellyfin_xmltv_proxy: "{{ cold_start_stage_3_install_applications | bool and manual_install_jellyfin | bool }}"
 enable_traefik_dashboard: "{{ cold_start_stage_3_install_applications | bool and manual_install_traefik_dashboard | bool }}"
-enable_nextcloud_s3_backup: "{{ cold_start_stage_3_install_applications | bool and manual_install_nextcloud_s3_backup | bool }}"
 enable_home_assistant: "{{ cold_start_stage_3_install_applications | bool and manual_install_home_assistant | bool }}"
 enable_mealie: "{{ cold_start_stage_3_install_applications | bool and manual_install_mealie | bool }}"
 enable_nut_ups: "{{ cold_start_stage_3_install_applications | bool and manual_install_nut_ups | bool }}"
