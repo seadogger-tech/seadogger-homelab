@@ -116,14 +116,14 @@ class TestRequiredPlacement(unittest.TestCase):
                 self.assertIn("yoda", preferred[0]["preference"]["matchExpressions"][0]["values"])
 
     def test_named_core_workload_pod_specs_placement(self):
-        # Pi-hole is now pinned strictly to rey.local alongside Home Assistant for
-        # local-path-retain NVMe storage (Paperclip moved to anakin.local).
+        # Pi-hole is pinned strictly to yoda (control plane) for
+        # local-path-retain NVMe storage per owner preference.
         pihole = read_yaml(CORE / "deployments/pihole/pihole-values.yaml")
         pihole_exprs = pihole["affinity"]["nodeAffinity"][
             "requiredDuringSchedulingIgnoredDuringExecution"
         ]["nodeSelectorTerms"][0]["matchExpressions"]
         self.assertIn(
-            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["rey.local"]},
+            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["yoda"]},
             pihole_exprs,
         )
 
@@ -238,7 +238,7 @@ class TestRequiredPlacement(unittest.TestCase):
                     "requiredDuringSchedulingIgnoredDuringExecution"
                 ]["nodeSelectorTerms"][0]["matchExpressions"]
                 self.assertIn(
-                    {"key": "kubernetes.io/hostname", "operator": "In", "values": ["rey.local"]},
+                    {"key": "kubernetes.io/hostname", "operator": "In", "values": ["yoda"]},
                     exprs,
                 )
 
