@@ -156,14 +156,14 @@ class LocalPathStorageContractTests(unittest.TestCase):
         self.assertEqual(ha["persistence"]["storageClass"], "local-path-retain")
         self.assertEqual(ha["nodeSelector"]["kubernetes.io/hostname"], "rey.local")
 
-        # 4. Pi-hole -> rey.local + local-path-retain
+        # 4. Pi-hole -> yoda + local-path-retain
         pihole = yaml.safe_load((CORE / "deployments/pihole/pihole-values.yaml").read_text())
         self.assertEqual(pihole["persistentVolumeClaim"]["storageClass"], "local-path-retain")
         pihole_exprs = pihole["affinity"]["nodeAffinity"][
             "requiredDuringSchedulingIgnoredDuringExecution"
         ]["nodeSelectorTerms"][0]["matchExpressions"]
         self.assertIn(
-            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["rey.local"]},
+            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["yoda"]},
             pihole_exprs,
         )
 
