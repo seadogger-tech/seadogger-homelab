@@ -115,9 +115,17 @@ class TestRequiredPlacement(unittest.TestCase):
                 preferred = affinity["nodeAffinity"]["preferredDuringSchedulingIgnoredDuringExecution"]
                 self.assertIn("yoda", preferred[0]["preference"]["matchExpressions"][0]["values"])
 
-    def test_named_core_workload_pod_specs_exclude_rey(self):
-        values = read_yaml(CORE / "deployments/pihole/pihole-values.yaml")
-        assert_required_hosts(self, values["affinity"], None)
+    def test_named_core_workload_pod_specs_placement(self):
+        # Pi-hole is now pinned strictly to rey.local alongside Home Assistant for
+        # local-path-retain NVMe storage (Paperclip moved to anakin.local).
+        pihole = read_yaml(CORE / "deployments/pihole/pihole-values.yaml")
+        pihole_exprs = pihole["affinity"]["nodeAffinity"][
+            "requiredDuringSchedulingIgnoredDuringExecution"
+        ]["nodeSelectorTerms"][0]["matchExpressions"]
+        self.assertIn(
+            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["rey.local"]},
+            pihole_exprs,
+        )
 
         documents = [doc for doc in yaml.safe_load_all((CORE / "deployments/jellyfin/xmltv-proxy.yaml").read_text()) if doc]
         workloads = [doc for doc in documents if doc.get("kind") == "Deployment"]
@@ -226,7 +234,13 @@ class TestRequiredPlacement(unittest.TestCase):
         self.assertTrue(workloads)
         for workload in workloads:
             with self.subTest(workload=workload["metadata"]["name"]):
-                assert_required_hosts(self, pod_spec(workload)["affinity"], None)
+                exprs = pod_spec(workload)["affinity"]["nodeAffinity"][
+                    "requiredDuringSchedulingIgnoredDuringExecution"
+                ]["nodeSelectorTerms"][0]["matchExpressions"]
+                self.assertIn(
+                    {"key": "kubernetes.io/hostname", "operator": "In", "values": ["rey.local"]},
+                    exprs,
+                )
 
     @unittest.skipUnless(shutil.which("helm"), "helm not installed")
     def test_rook_render_contains_controller_plugin_affinity_in_operator_config(self):

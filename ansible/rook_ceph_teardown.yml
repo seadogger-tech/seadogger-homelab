@@ -1,0 +1,51 @@
+---
+# Safe Backup-First Rook-Ceph teardown, partition-only (/dev/nvme0n1p3) NVMe
+# reclamation, and local-path-retain cutover playbook.
+#
+# Usage (ONLY after verified Velero GCS backup + Nextcloud retirement):
+#   ansible-playbook -i hosts.ini rook_ceph_teardown.yml -e confirm_rook_ceph_teardown=true
+#
+# SAFETY:
+# - Never runs unless -e confirm_rook_ceph_teardown=true is passed explicitly.
+# - Never sets Rook sanitizeDisks (worker OS lives on /dev/nvme0n1p1 and p2).
+# - Wipes and formats ONLY /dev/nvme0n1p3 on workers (anakin, obiwan, rey).
+- name: "Phase 1: Tear down Rook-Ceph cluster, Helm releases, and CRDs"
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  vars_files:
+    - config.yml
+  tasks:
+    - name: Tear down Rook-Ceph on control plane
+      ansible.builtin.import_tasks: tasks/rook_ceph_teardown_cluster.yml
+
+- name: "Phase 2: Reclaim worker /dev/nvme0n1p3 and mount /var/lib/rancher/k3s/storage"
+  hosts: nodes
+  gather_facts: false
+  become: true
+  vars_files:
+    - config.yml
+  tasks:
+    - name: Wipe Ceph metadata on /dev/nvme0n1p3 and clean /var/lib/rook
+      ansible.builtin.import_tasks: tasks/rook_ceph_teardown_nodes.yml
+
+    - name: Format /dev/nvme0n1p3 as ext4 and mount /var/lib/rancher/k3s/storage
+      ansible.builtin.import_tasks: tasks/local_path_nvme_mount.yml
+      when: confirm_rook_ceph_teardown | default(false) | bool
+
+- name: "Phase 3: Clean /var/lib/rook on control plane and deploy local-path-retain"
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  vars_files:
+    - config.yml
+  tasks:
+    - name: Remove /var/lib/rook on control plane if present
+      ansible.builtin.file:
+        path: /var/lib/rook
+        state: absent
+      when: confirm_rook_ceph_teardown | default(false) | bool
+
+    - name: Deploy local-path-retain as default StorageClass
+      ansible.builtin.import_tasks: tasks/local_path_storageclass_deploy.yml
+      when: confirm_rook_ceph_teardown | default(false) | bool

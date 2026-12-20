@@ -40,12 +40,20 @@
       import_tasks: tasks/k3s_workers.yml
       when: enable_k3s_workers | default(true)
 
+    - name: Configure worker NVMe partition 3 for k3s local-path storage
+      import_tasks: tasks/local_path_nvme_mount.yml
+      when: enable_local_path_storage | default(false) | bool
+
 - hosts: control_plane
   gather_facts: false
   become: true
   vars_files:
     - config.yml
   tasks:
+    - name: Deploy local-path-retain default StorageClass
+      import_tasks: tasks/local_path_storageclass_deploy.yml
+      when: enable_local_path_storage | default(false) | bool
+
     - name: Deploy MetalLB Natively
       import_tasks: tasks/metallb_native_deploy.yml
       when: enable_metallb_native | default(true)

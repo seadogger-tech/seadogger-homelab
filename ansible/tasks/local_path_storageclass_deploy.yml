@@ -1,0 +1,27 @@
+---
+# Apply the default local-path-retain StorageClass (reclaimPolicy: Retain,
+# WaitForFirstConsumer, defaultVolumeType: "local") and clear default from k3s's
+# bundled local-path StorageClass so only local-path-retain is default.
+- name: Deploy local-path-retain StorageClass as cluster default
+  vars:
+    k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
+  block:
+    - name: Apply local-path-retain StorageClass manifest
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k3s_kubeconfig }}"
+        state: present
+        src: "{{ playbook_dir }}/../deployments/local-storage/local-path-retain-storageclass.yaml"
+
+    - name: Unset default annotation on k3s built-in local-path StorageClass
+      kubernetes.core.k8s:
+        kubeconfig: "{{ k3s_kubeconfig }}"
+        state: present
+        merge_type: merge
+        definition:
+          apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "false"
+  tags: [local_path_storage]
