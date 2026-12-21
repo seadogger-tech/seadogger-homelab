@@ -76,7 +76,7 @@ class LocalPathStorageContractTests(unittest.TestCase):
         self.assertIs(cfg["enable_rook_ceph_part1"], False)
         self.assertIn("enable_local_path_storage", cfg)
         self.assertEqual(cfg["jellyfin_rclone_cache_dir"], "/var/lib/rancher/k3s/storage/rclone-cache")
-        self.assertEqual(cfg["jellyfin_rclone_cache_max_size"], "200G")
+        self.assertEqual(cfg["jellyfin_rclone_cache_max_size"], "100G")
 
         main_text = MAIN_PLAYBOOK.read_text()
         self.assertIn("tasks/local_path_nvme_mount.yml", main_text)
