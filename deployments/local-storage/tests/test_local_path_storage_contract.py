@@ -127,18 +127,18 @@ class LocalPathStorageContractTests(unittest.TestCase):
         self.assertIn("/var/lib/rook", nodes_code)
 
     def test_surviving_core_stateful_apps_use_local_path_retain_and_expected_worker_pins(self):
-        # 1. Jellyfin -> obiwan.local + local-path-retain
+        # 1. Jellyfin -> yoda + local-path-retain
         jf = yaml.safe_load((CORE / "deployments/jellyfin/jellyfin-values.yaml").read_text())
         self.assertEqual(jf["persistence"]["config"]["storageClass"], "local-path-retain")
         jf_exprs = jf["controllers"]["main"]["pod"]["affinity"]["nodeAffinity"][
             "requiredDuringSchedulingIgnoredDuringExecution"
         ]["nodeSelectorTerms"][0]["matchExpressions"]
         self.assertIn(
-            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["obiwan.local"]},
+            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["yoda"]},
             jf_exprs,
         )
 
-        # 2. Mealie -> obiwan.local + local-path-retain + Recreate
+        # 2. Mealie -> yoda + local-path-retain + Recreate
         mealie_pvc = yaml.safe_load((CORE / "deployments/mealie/pvc.yaml").read_text())
         self.assertEqual(mealie_pvc["spec"]["storageClassName"], "local-path-retain")
         mealie_dep = yaml.safe_load((CORE / "deployments/mealie/deployment.yaml").read_text())
@@ -147,14 +147,14 @@ class LocalPathStorageContractTests(unittest.TestCase):
             "requiredDuringSchedulingIgnoredDuringExecution"
         ]["nodeSelectorTerms"][0]["matchExpressions"]
         self.assertIn(
-            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["obiwan.local"]},
+            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["yoda"]},
             mealie_exprs,
         )
 
-        # 3. Home Assistant -> rey.local + local-path-retain
+        # 3. Home Assistant -> yoda + local-path-retain
         ha = yaml.safe_load((CORE / "deployments/home-assistant/home-assistant-values.yaml").read_text())
         self.assertEqual(ha["persistence"]["storageClass"], "local-path-retain")
-        self.assertEqual(ha["nodeSelector"]["kubernetes.io/hostname"], "rey.local")
+        self.assertEqual(ha["nodeSelector"]["kubernetes.io/hostname"], "yoda")
 
         # 4. Pi-hole -> yoda + local-path-retain
         pihole = yaml.safe_load((CORE / "deployments/pihole/pihole-values.yaml").read_text())

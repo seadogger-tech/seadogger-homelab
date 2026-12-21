@@ -153,14 +153,14 @@ class TestRows(unittest.TestCase):
             with self.subTest(line=call.lineno):
                 self.assertFalse(referenced_names.intersection(sensitive_names))
 
-    def test_jellyfin_is_pinned_to_obiwan(self):
+    def test_jellyfin_is_pinned_to_yoda(self):
         affinity = docs("jellyfin/jellyfin-values.yaml")[0]["controllers"]["main"]["pod"]["affinity"]["nodeAffinity"]
         required = affinity["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"]
         self.assertEqual(len(required), 1)
         exprs = required[0]["matchExpressions"]
         host = next(e for e in exprs if e["key"] == "kubernetes.io/hostname")
-        # Pinned to obiwan.local so Jellyfin reads the host rclone Google Drive mount and local-path /config.
-        self.assertEqual((host["operator"], sorted(host["values"])), ("In", ["obiwan.local"]))
+        # Pinned to yoda (single-node control plane) so Jellyfin reads the host rclone Google Drive mount and local-path-retain /config.
+        self.assertEqual((host["operator"], sorted(host["values"])), ("In", ["yoda"]))
         self.assertNotIn("preferredDuringSchedulingIgnoredDuringExecution", affinity)
 
 
@@ -181,7 +181,7 @@ class TestRenders(unittest.TestCase):
         node = spec["affinity"]["nodeAffinity"]
         hosts = [e for t in node["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"]
                  for e in t["matchExpressions"] if e["key"] == "kubernetes.io/hostname"]
-        self.assertEqual(hosts[0]["values"], ["obiwan.local"])
+        self.assertEqual(hosts[0]["values"], ["yoda"])
         self.assertNotIn("preferredDuringSchedulingIgnoredDuringExecution", node)
         res = spec["containers"][0]["resources"]
         self.assertEqual((mi(res["requests"]["memory"]), mi(res["limits"]["memory"])), (968, 2560))

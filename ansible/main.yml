@@ -136,7 +136,7 @@
       import_tasks: tasks/internal_pki_deploy.yml
       when: enable_internal_pki | default(true)
 
-- hosts: obiwan.local
+- hosts: control_plane
   gather_facts: false
   become: true
   vars_files:
