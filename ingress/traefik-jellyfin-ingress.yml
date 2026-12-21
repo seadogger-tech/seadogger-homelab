@@ -1,17 +1,6 @@
-# HTTP: catch and redirect to HTTPS
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: redirect-https
-  namespace: jellyfin
-spec:
-  redirectScheme:
-    scheme: https
-    permanent: true
-    port: "443"
-
----
-# HTTP: catch and redirect to HTTPS
+# HTTP: serve Jellyfin directly without forcing HTTPS redirect so Apple TV
+# Swiftfin clients using http://jellyfin.seadogger-homelab on the LAN work
+# without requiring a custom Root CA profile on every Apple TV.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -22,8 +11,6 @@ spec:
   routes:
     - match: Host(`jellyfin.seadogger-homelab`)
       kind: Rule
-      middlewares:
-        - name: redirect-https
       services:
         - name: jellyfin
           port: 8096
