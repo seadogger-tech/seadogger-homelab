@@ -25,20 +25,15 @@
 - [[20-HDHomeRun-Guide]]
 - [[16-Pro-Overlays-and-SSO]]
 
-## 🧩 Setting Up Apps
-- [[18-Setting-Up-n8n-Connections]]
-
 ## 📊 Ops
 - [[10-Benchmarking]]
 - [[12-Troubleshooting]]
 - [[15-CI-CD-and-GitHub-Actions]]
 - [[17-Runbooks]]
 - [[23-Disaster-Recovery-Restore]]
-- [[26-Nextcloud-PostgreSQL-Migration]]
 - [[27-Deployment-and-Validation]]
 - [[29-Pipeline-Canary]]
 - [[30-Cluster-Resource-Monitor]]
-- [[31-Paperclip-Operations]]
 
 ## 🧠 Knowledge
 - [[13-ADR-Index]]
