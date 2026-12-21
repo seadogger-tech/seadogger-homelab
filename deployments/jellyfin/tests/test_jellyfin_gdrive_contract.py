@@ -45,7 +45,7 @@ class JellyfinGDriveContractTests(unittest.TestCase):
         cls.deploy_task_text = DEPLOY_TASK_PATH.read_text()
         cls.main_playbook_text = MAIN_PLAYBOOK_PATH.read_text()
 
-    def test_values_pin_jellyfin_to_obiwan_and_drop_ceph_and_nextcloud_groups(self):
+    def test_values_pin_jellyfin_to_yoda_and_drop_ceph_and_nextcloud_groups(self):
         pod = self.values["controllers"]["main"]["pod"]
         terms = pod["affinity"]["nodeAffinity"][
             "requiredDuringSchedulingIgnoredDuringExecution"
@@ -58,7 +58,7 @@ class JellyfinGDriveContractTests(unittest.TestCase):
                         {
                             "key": "kubernetes.io/hostname",
                             "operator": "In",
-                            "values": ["obiwan.local"],
+                            "values": ["yoda"],
                         }
                     ]
                 }
