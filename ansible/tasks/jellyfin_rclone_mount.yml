@@ -9,7 +9,7 @@
     rclone_config_dir: /etc/rclone
     rclone_config_path: /etc/rclone/homemedia-ro.conf
     rclone_cache_dir: "{{ jellyfin_rclone_cache_dir | default('/var/lib/rancher/k3s/storage/rclone-cache') }}"
-    rclone_cache_max_size: "{{ jellyfin_rclone_cache_max_size | default('200G') }}"
+    rclone_cache_max_size: "{{ jellyfin_rclone_cache_max_size | default('100G') }}"
   block:
     - name: Validate required Google Drive rclone variables are present
       ansible.builtin.assert:
