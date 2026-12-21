@@ -7,9 +7,8 @@ controllers:
     pod:
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
-      # Pinned to obiwan.local so Jellyfin reads the host systemd rclone mount
-      # (/mnt/gdrive-homemedia) and local-path config volume deterministically,
-      # and stays off yoda.local (control plane).
+      # Pinned to yoda (single-node control plane) so Jellyfin reads the host
+      # systemd rclone mount (/mnt/gdrive-homemedia) and local-path-retain config.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -18,7 +17,7 @@ controllers:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - obiwan.local
+                      - yoda
       annotations:
         # media = read-only Google Drive rclone mount (~3.5 TiB); never back up
         # Google Drive back to GCS. cache = regenerable transcode scratch.
