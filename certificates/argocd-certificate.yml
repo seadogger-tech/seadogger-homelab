@@ -7,6 +7,7 @@ spec:
   secretName: argocd-local-tls
   duration: 2160h # 90 days
   renewBefore: 360h # 15 days
+  commonName: argocd.seadogger-homelab
   subject:
     organizations:
       - SeaDogger Homelab
@@ -15,6 +16,10 @@ spec:
     algorithm: RSA
     encoding: PKCS1
     size: 2048
+  usages:
+    - digital signature
+    - key encipherment
+    - server auth
   dnsNames:
     - argocd.seadogger-homelab
   issuerRef:

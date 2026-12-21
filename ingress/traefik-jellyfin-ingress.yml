@@ -1,6 +1,17 @@
-# HTTP: serve Jellyfin directly without forcing HTTPS redirect.
-# Apple TV (tvOS) clients do not trust the self-signed internal homelab CA
-# and fail with "certificate is invalid" if redirected to HTTPS.
+# HTTP: catch and redirect to HTTPS
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: jellyfin
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+    port: "443"
+
+---
+# HTTP: catch and redirect to HTTPS
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -11,12 +22,14 @@ spec:
   routes:
     - match: Host(`jellyfin.seadogger-homelab`)
       kind: Rule
+      middlewares:
+        - name: redirect-https
       services:
         - name: jellyfin
           port: 8096
 
 ---
-# HTTPS: route with internal TLS certificate for browsers/devices that trust the homelab CA
+# HTTPS: route with internal TLS certificate
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
