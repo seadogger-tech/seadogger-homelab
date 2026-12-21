@@ -10,25 +10,22 @@ A streamlined, playbook-aligned path to stand up (or reset) the cluster. For can
 - Clone this repo and enter `core/ansible`
 
 2) Inventory and config
-- Copy `example.hosts.ini` → `hosts.ini` and set `control_plane` + `nodes` (yoda/anakin/obiwan/rey)
+- Copy `example.hosts.ini` → `hosts.ini` and set `control_plane` (`yoda.local`, `192.168.1.95`); leave `[nodes]` and `[storage]` empty for single-node operation
 - Copy `example.config.yml` → `config.yml`
 - Set network keys: `ipv4_subnet_prefix`, `ipv4_gateway`, `dns4_servers`
 - Choose deployment stages and `manual_install_*` flags as needed
 
 3) SSH access
-- Ensure passwordless SSH to all nodes
+- Ensure passwordless SSH to `yoda.local`
   ```
-  ssh-copy-id pi@node[X].local
+  ssh-copy-id pi@yoda.local
   ansible all -m ping
   ```
 
 4) Optional — NVMe boot prep on Raspberry Pi 5
 - Hardware mount NVMe (POE HAT w/ PCIe); see photos in [[03-Hardware-and-Network]].
-- On each node, run the appropriate script from `seadogger-homelab/useful_scripts`:
-  - `partition_and_boot_NVMe_master_node.sh` (control plane)
-  - `partition_and_boot_NVMe_worker_node.sh` (workers)
-- Set boot order to NVMe in `raspi-config` and verify with `lsblk`.
-- Rook‑Ceph expects the data partition unformatted; the scripts leave it blank for Rook to claim.
+- Set SPI EEPROM boot order to `BOOT_ORDER=0xf416` (NVMe → SD → USB) and `PCIE_PROBE=1` via `rpi-eeprom-config --edit` and verify with `lsblk`.
+- `local-path-retain` stores persistent volumes directly under `/var/lib/rancher/k3s/storage` on `yoda`'s NVMe.
 
 ![accent-divider.svg](images/accent-divider.svg)
 ## Stage 2 — Install Infrastructure (`main.yml`)
@@ -42,12 +39,12 @@ ansible-playbook main.yml
 What this runs (mapped to task files):
 - Raspberry Pi tuning (cgroups, kernel modules, PCIe) — `raspberry_pi_config.yml`
 - Firmware update — `raspberry_pi_config.yml`
-- k3s control plane — `k3s_control_plane.yml`
-- k3s workers — `k3s_workers.yml`
+- k3s control plane (`yoda`) — `k3s_control_plane.yml`
+- `local-path-retain` default StorageClass — `local_path_retain_deploy.yml`
 - MetalLB (native) — `metallb_native_deploy.yml`
-- Rook‑Ceph Part 1 (operators/CRDs) — `rook_ceph_deploy_part1.yml`
 - ArgoCD (native) — `argocd_native_deploy.yml`
-- Internal PKI (cert-manager, Root/Intermediate, ClusterIssuer, per‑app certs) — `internal_pki_deploy.yml`
+- Internal PKI (cert-manager, Root/Intermediate, ClusterIssuer, per-app certs) — `internal_pki_deploy.yml`
+- Host `rclone` Google Drive mount (`yoda`) — `jellyfin_rclone_mount.yml`
 
 ![accent-divider.svg](images/accent-divider.svg)
 ## Stage 3 — Deploy Applications (via ArgoCD)
@@ -58,11 +55,11 @@ Run:
 ansible-playbook main.yml
 ```
 
-Applications (examples):
+Active Core applications:
 - Pi-hole — `pihole_deploy.yml`
-- n8n — `n8n-deploy.yml`
-- Jellyfin — `jellyfin_deploy.yml`
-- Nextcloud — `nextcloud_deploy.yml`
+- Jellyfin (+ `xmltv-proxy`) — `jellyfin_deploy.yml`
+- Home Assistant — `ha_deploy.yml`
+- Mealie — `mealie_deploy.yml`
 
 > ArgoCD reconciles the app state from `core/deployments/**`. Ingress hosts use `*.seadogger-homelab`; TLS keys are issued by `internal-local-issuer` into `*-local-tls` secrets.
 
@@ -77,7 +74,7 @@ ansible-playbook cleanup.yml
 
 What it does (in order):
 - Gracefully removes applications (respects `run_pod_cleanup` and `pod_cleanup_list` with `delete_pvc` options) — `cleanup_pod_item.yml`
-- Removes infrastructure (MetalLB, ArgoCD, Rook‑Ceph) when enabled — `cleanup_infrastructure.yml`
+- Removes infrastructure (MetalLB, ArgoCD) when enabled — `cleanup_infrastructure.yml`
 - Wipes k3s and cluster artifacts — `wipe_k3s_cluster.yml`
 - Optional physical disk wipe when `perform_physical_disk_wipe: true` (DANGER: data loss)
 

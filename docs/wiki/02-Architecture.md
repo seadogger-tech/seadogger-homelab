@@ -2,7 +2,7 @@
 ![accent-divider.svg](images/accent-divider.svg)
 # Architecture
 
-This document describes the system architecture, key technical decisions, and design patterns used in the `seadogger-homelab` project.
+This document describes the single-node system architecture, key technical decisions, and design patterns used in `seadogger-homelab`.
 
 ![accent-divider.svg](images/accent-divider.svg)
 ## Interactive Architecture Diagrams
@@ -12,11 +12,7 @@ Visual representations at different levels of abstraction, following C4 model pr
 ---
 > **🌙 Diagram Viewing Recommendation**
 >
-> The interactive Mermaid diagrams below are **optimized for GitHub Dark Mode** to provide maximum readability and visual impact.
->
-> **To enable Dark Mode:** GitHub Settings → Appearance → Theme → **Dark default**
->
-> *Light mode users can still view the diagrams, though colors may appear less vibrant.*
+> The Mermaid diagrams below are **optimized for GitHub Dark Mode** for maximum readability.
 ---
 
 ### Level 1: System Context
@@ -29,87 +25,96 @@ graph TB
     VPN_User([👤 External User<br/>WireGuard VPN])
     Admin([👤 Administrator])
 
-    subgraph UDM["🛡️ Ubiquiti Dream Machine"]
+    subgraph UDM["🛡️ Ubiquiti Dream Machine SE"]
         Firewall[Firewall<br/>+ WireGuard Server]
     end
 
     subgraph Homelab["🏠 Seadogger Homelab"]
-        K3s[K3s Cluster<br/>Raspberry Pi 5 × 4]
+        K3s["K3s Single-Node Cluster<br/>Raspberry Pi 5 (yoda)"]
     end
 
-    subgraph AWS_Cloud["☁️ AWS"]
-        S3[S3 Glacier<br/>Disaster Recovery]
+    subgraph GCP["☁️ Google Cloud"]
+        GCS[GCS Standard<br/>Velero Backups]
+        GDrive[Google Drive<br/>Read-Only HomeMedia]
     end
 
-    GitHub[🔧 GitHub<br/>GitOps Repository]
+    GitHub[🔧 GitHub<br/>GitOps Repositories]
     HDHomeRun[📺 HDHomeRun<br/>Live TV Tuner]
-    Devices[📱 Home Devices<br/>Smart TVs, Phones]
+    Devices[📱 Home Devices<br/>Apple TVs, Phones, IoT]
 
-    LAN_User -->|Direct HTTPS| K3s
+    LAN_User -->|HTTPS / HTTP| K3s
     VPN_User -->|Encrypted Tunnel| Firewall
     Firewall -->|HTTPS| K3s
-    Admin -->|kubectl/Ansible| K3s
+    Admin -->|kubectl / Ansible| K3s
 
     K3s -->|GitOps Sync| GitHub
-    K3s -->|Encrypted Backup| S3
-    K3s -->|Stream TV| HDHomeRun
+    K3s -->|Daily Kopia Backup| GCS
+    K3s -->|rclone VFS Read-Only| GDrive
+    K3s -->|Stream Live TV| HDHomeRun
     Devices -->|DNS:53| K3s
 
     style UDM fill:#1e3a5f,stroke:#4a90e2,stroke-width:3px
     style Homelab fill:#2d5016,stroke:#5a9216,stroke-width:3px
-    style K3s fill:#2c5aa0,stroke:#4a90e2,stroke-width:2px,color:#fff
-    style AWS_Cloud fill:#ff9900,stroke:#ff9900,stroke-width:3px
-    style S3 fill:#2c5aa0,stroke:#4a90e2,stroke-width:2px,color:#fff
-    style GitHub fill:#24292e,stroke:#ffffff,stroke-width:2px,color:#fff
+    style K3s fill:#1e3a5f,stroke:#4a90e2,stroke-width:2px,color:#fff
+    style GCP fill:#7b1fa2,stroke:#ce93d8,stroke-width:3px
+    style GCS fill:#1e3a5f,stroke:#4a90e2,stroke-width:2px,color:#fff
+    style GDrive fill:#1e3a5f,stroke:#4a90e2,stroke-width:2px,color:#fff
+    style GitHub fill:#8b4513,stroke:#d4a373,stroke-width:2px,color:#fff
 ```
 
 **Key Access Patterns:**
-- **LAN Users:** Direct access to homelab services (HTTPS only)
+- **LAN Users:** Direct access to `*.seadogger-homelab` services via Pi-hole DNS → Traefik VIP (`192.168.1.241`)
 - **External Users:** WireGuard VPN through Ubiquiti Dream Machine → Homelab
-- **Administrators:** Direct kubectl/Ansible access for management
-- **Security:** All external traffic encrypted via VPN tunnel
+- **Administrators:** Direct `kubectl` and Ansible access to `yoda`
+- **Cloud Storage:** Daily Velero Kopia backups to GCS Standard; Jellyfin streams bulk media read-only from Google Drive via host `rclone`
 
 ![accent-divider.svg](images/accent-divider.svg)
-### Level 2: Container Diagram - K3s Infrastructure
+### Level 2: Container Diagram — Single-Node K3s (`yoda`)
 
-Shows major services and applications within the cluster.
+Shows infrastructure and application workloads running on `yoda`.
 
 ```mermaid
 graph TB
     User([👤 User<br/>LAN or VPN])
 
-    subgraph K3s["K3s Cluster"]
+    subgraph K3s["K3s Single-Node Cluster (yoda — Pi 5 8GB / 500GB NVMe)"]
         subgraph Infrastructure["🏗️ Infrastructure"]
             Traefik[Traefik<br/>Ingress Controller]
-            MetalLB[MetalLB<br/>Load Balancer]
-            Ceph[Rook-Ceph<br/>Distributed Storage]
-            CertMgr[cert-manager<br/>TLS Certificates]
+            MetalLB[MetalLB<br/>L2 Load Balancer]
+            LocalPath[local-path-retain<br/>NVMe Storage]
+            Rclone[Host rclone systemd<br/>/mnt/gdrive-homemedia]
+            CertMgr[cert-manager<br/>Internal PKI]
             ArgoCD[ArgoCD<br/>GitOps Engine]
-            PiHole[PiHole<br/>DNS & Ad-Blocking]
+            PiHole[Pi-hole + DoH<br/>DNS & Ad-Blocking]
         end
 
-        subgraph Apps["📦 Open Source Apps"]
-            Nextcloud[Nextcloud<br/>File Storage]
-            Jellyfin[Jellyfin<br/>Media Server]
-            N8N[N8N<br/>Automation]
+        subgraph Apps["📦 Core Applications"]
+            Jellyfin[Jellyfin + xmltv-proxy<br/>Media & Live TV]
+            HA[Home Assistant<br/>Smart Home]
+            Mealie[Mealie<br/>Recipes & Meal Plans]
         end
 
-        subgraph Pro["💼 Pro Features"]
-            Portal[Portal<br/>Dashboard]
-            Keycloak[Keycloak<br/>SSO - Future]
+        subgraph Pro["💼 Pro Add-Ons"]
+            Portal[Portal<br/>Dashboard + Sensors/Memory UI]
+            Velero[Velero + Velero UI<br/>GCS Kopia Backups]
+            ResMon[Resource Monitor<br/>Memory & OOM History]
+            Sensors[Node Sensors<br/>Temp & Fan Exporter]
+            FPA[FPA Relay Egress<br/>Cloudflare Tunnel]
         end
     end
 
     GitHub[🔧 GitHub]
-    S3[💾 S3 Glacier]
+    GCS[💾 GCS Standard]
+    GDrive[☁️ Google Drive]
 
     User -->|HTTPS:443| Traefik
     User -->|DNS:53| PiHole
 
-    Traefik --> Nextcloud
     Traefik --> Jellyfin
-    Traefik --> N8N
+    Traefik --> HA
+    Traefik --> Mealie
     Traefik --> Portal
+    Traefik --> Velero
 
     ArgoCD -->|Deploys| Apps
     ArgoCD -->|Deploys| Pro
@@ -120,10 +125,15 @@ graph TB
 
     CertMgr -->|TLS Certs| Traefik
 
-    Nextcloud --> Ceph
-    Jellyfin --> Ceph
+    PiHole --> LocalPath
+    Jellyfin --> LocalPath
+    Jellyfin -->|RO hostPath /media| Rclone
+    HA --> LocalPath
+    Mealie --> LocalPath
+    ResMon --> LocalPath
 
-    Nextcloud -->|Encrypted| S3
+    Rclone -->|Read-Only VFS| GDrive
+    Velero -->|Daily Backup| GCS
 
     style Infrastructure fill:#1e3a5f,stroke:#4a90e2,stroke-width:3px
     style Apps fill:#2d5016,stroke:#5a9216,stroke-width:3px
@@ -132,23 +142,18 @@ graph TB
 ```
 
 **Legend:**
-- 🏗️ Infrastructure - Core cluster services
-- 📦 Open Source - Community applications
-- 💼 Pro Features - Commercial/premium (dashed border)
-
-**Security Notes:**
-- Cloud credentials (such as the S3 backup keys) are stored as Kubernetes secrets (encrypted at rest)
-- All ingress traffic uses TLS certificates from cert-manager
-- External access requires WireGuard VPN authentication
+- 🏗️ Infrastructure — Core cluster services on `yoda`
+- 📦 Core Applications — Public `seadogger-homelab` workloads
+- 💼 Pro Add-Ons — Private `seadogger-homelab-pro` workloads (dashed border)
 
 ![accent-divider.svg](images/accent-divider.svg)
 ### Level 3: GitOps Deployment Pipeline
 
-Shows how ArgoCD deploys applications from Git to cluster.
+Shows how ArgoCD deploys applications from Git to `yoda`.
 
 ```mermaid
 graph LR
-    subgraph Git["📁 Git Repository"]
+    subgraph Git["📁 Git Repositories"]
         Manifests[Kubernetes<br/>Manifests]
         Kustomize[Kustomize<br/>Overlays]
         Helm[Helm<br/>Values]
@@ -157,17 +162,16 @@ graph LR
     subgraph ArgoCD["🔄 ArgoCD"]
         RepoServer[Repo Server<br/>Fetch & Render]
         AppController[Application<br/>Controller]
-        SyncWaves[Sync Waves<br/>Wave 0→1→2+]
     end
 
-    subgraph K3s["☸️ K3s API"]
-        CRDs[Custom Resources<br/>Application CRDs]
+    subgraph K3s["☸️ K3s API (yoda)"]
+        CRDs[Application CRDs]
         Controllers[K8s Controllers<br/>Reconcile]
     end
 
     subgraph Cluster["🚀 Running Workloads"]
-        Infra[Infrastructure<br/>Wave 0-1]
-        Applications[Applications<br/>Wave 2+]
+        Infra[Infrastructure]
+        Applications[Applications]
     end
 
     Manifests --> RepoServer
@@ -176,105 +180,58 @@ graph LR
 
     RepoServer --> AppController
     AppController --> CRDs
-
     CRDs --> Controllers
-    SyncWaves -.->|Orders| Controllers
-
     Controllers -->|Deploy| Infra
     Controllers -->|Deploy| Applications
 
-    style Git fill:#24292e,stroke:#ffffff,stroke-width:2px,color:#fff
-    style ArgoCD fill:#ff9900,stroke:#ff9900,stroke-width:2px
-    style K3s fill:#1e3a5f,stroke:#4a90e2,stroke-width:2px
-    style Cluster fill:#2d5016,stroke:#5a9216,stroke-width:2px
+    style Git fill:#8b4513,stroke:#d4a373,stroke-width:2px,color:#fff
+    style ArgoCD fill:#7b1fa2,stroke:#ce93d8,stroke-width:2px,color:#fff
+    style K3s fill:#1e3a5f,stroke:#4a90e2,stroke-width:2px,color:#fff
+    style Cluster fill:#2d5016,stroke:#5a9216,stroke-width:2px,color:#fff
 ```
 
 ![accent-divider.svg](images/accent-divider.svg)
 ### Level 3: Storage Architecture
 
-See **[[06-Storage-Rook-Ceph]]** for detailed storage architecture diagrams and Rook-Ceph deployment structure.
+See **[[06-Storage-Rook-Ceph]]** for the current `local-path-retain` NVMe and Google Drive `rclone` storage architecture (plus the historical note on Rook-Ceph retirement).
 
 ![accent-divider.svg](images/accent-divider.svg)
 ### Level 3: Network & Security
 
-See **[[07-Networking-and-Ingress]]** for detailed network and security diagrams including MetalLB, Traefik, and cert-manager flows.
-
-![accent-divider.svg](images/accent-divider.svg)
-## Deployment Order (Sync Waves)
-
-See **[[05-GitOps-and-IaC]]** for detailed deployment order diagrams showing ArgoCD sync waves and dependencies.
-
-![accent-divider.svg](images/accent-divider.svg)
-## Diagram Legend
-
-| Symbol | Meaning |
-|--------|---------|
-| 👤 | User (LAN or VPN) |
-| 🛡️ | Network Security Device |
-| ☁️ | External Cloud Service |
-| 🔧 | External Tool/Platform |
-| 🏠 | System Boundary |
-| 📦 | Application/Container |
-| 💼 | Pro Feature (dashed border) |
-| 🗄️ | Storage System |
-| ⚖️ | Load Balancer |
-| 🔀 | Ingress/Router |
-| 🔐 | Security/Certificates/Secrets |
-| 🌊 | Deployment Wave |
+See **[[07-Networking-and-Ingress]]** for MetalLB, Traefik, Pi-hole DNS, and cert-manager flows.
 
 ![accent-divider.svg](images/accent-divider.svg)
 ## Core Architecture
 
-The architecture is based on a Kubernetes (k3s) cluster running on a group of Raspberry Pi 5 nodes.
+The cluster runs as a **single-node K3s instance on `yoda`** (Raspberry Pi 5, 8 GB RAM, 500 GB NVMe):
 
-*   **Control Plane:** A single Raspberry Pi 5 node acts as the master, running the Kubernetes control plane components.
-*   **Worker Nodes:** Three additional Raspberry Pi 5 nodes serve as workers, running the application workloads.
-*   **Storage:** A distributed storage solution, Rook-Ceph, is deployed across the worker nodes, providing persistent storage for stateful applications.
-*   **Networking:** MetalLB is used to provide LoadBalancer services for exposing applications to the local network. Traefik is used as the Ingress controller.
+* **Control Plane & Workloads (`yoda`):** Runs Kubernetes control plane components, infrastructure (Traefik, MetalLB, cert-manager, ArgoCD, `local-path-provisioner`), and all Core & Pro applications. Former worker nodes (`anakin`, `obiwan`, `rey`) were retired in December 2026 to cut power, RAM overhead, and operational complexity.
+* **Persistent Storage (`local-path-retain`):** Default StorageClass (`Retain` reclaim policy, `WaitForFirstConsumer`) backed by `yoda`'s NVMe at `/var/lib/rancher/k3s/storage`. Every stateful app (`pihole`, `jellyfin`, `mealie`, `home-assistant`, `resource-monitor`) pins to `yoda` with `Recreate` strategy (or single-replica StatefulSet).
+* **Bulk Media (`rclone`):** `HomeMedia` lives in Google Drive and is mounted read-only on `yoda` at `/mnt/gdrive-homemedia` via `rclone-gdrive-homemedia.service` with a 100 GiB VFS disk cache, exposed to Jellyfin as `/media`.
+* **Off-Cluster Backups:** Velero + Kopia runs daily backups of all surviving PVCs to GCS Standard (`seadogger-homelab-velero-backups`), replacing local distributed replication with true off-site disaster recovery.
+* **Networking:** MetalLB L2 advertises `192.168.1.241` (Traefik) and `192.168.1.250` (Pi-hole). `home-assistant` (`8123`) and `jellyfin` (`8096`) run with `hostNetwork: true` on `yoda` (`192.168.1.95`) with zero port conflicts.
 
 ![accent-divider.svg](images/accent-divider.svg)
 ## Key Technical Decisions
 
-*   **Kubernetes Distribution:** k3s was chosen for its lightweight nature and suitability for resource-constrained environments like the Raspberry Pi.
-*   **Infrastructure as Code:** Ansible is used for provisioning and configuring the cluster nodes, ensuring a declarative and repeatable setup process.
-*   **GitOps:** ArgoCD is the cornerstone of the application deployment strategy. All application configurations are stored in a Git repository, and ArgoCD ensures the cluster state matches the desired state in Git. Currently, some infrastructure (MetalLB, Rook-Ceph) is deployed via Ansible, but migration to pure GitOps is in progress (see [[21-Deployment-Dependencies]]).
-*   **Distributed Storage:** Rook-Ceph is used to provide a resilient and scalable storage layer, abstracting the underlying NVMe drives on the worker nodes.
-*   **External Access:** WireGuard VPN through Ubiquiti Dream Machine for secure remote access
-*   **Encryption:** TLS certificates for all services, encrypted VPN tunnels, and Kubernetes secrets for AWS credentials
-*   **Portal Consolidation:** The standalone `portal` app's static link tiles are being incrementally replaced by live Home Assistant dashboard cards, one app at a time, where a real HA integration exists — see ADR-012 in **[[13-ADR-Index]]** and "Portal → Home Assistant Dashboard Migration" in **[[19-Refactoring-Roadmap]]**.
+* **Single-Node K3s:** Keeps full Kubernetes + GitOps ergonomics (ArgoCD, Kustomize, cert-manager, Velero, NetworkPolicies) while eliminating multi-node Ceph RAM overhead (~10.7 GiB saved) and hardware sprawl.
+* **Infrastructure as Code + GitOps:** Ansible bootstraps the host, K3s, Secrets, `rclone`, and ArgoCD Applications; ArgoCD continuously reconciles every workload from Git.
+* **Local NVMe + Off-Site GCS Backups:** Replaces Rook-Ceph's 3-node erasure coding with fast local NVMe (`local-path-retain`) paired with automated daily off-cluster GCS backups.
+* **Internal PKI + WireGuard:** All internal web UIs use cert-manager TLS signed by `internal-local-issuer` (with an additional direct HTTP route on Jellyfin for Apple TV Swiftfin), and remote access terminates via WireGuard on the gateway.
 
 ![accent-divider.svg](images/accent-divider.svg)
-## Design Patterns
+## Repository Structure
 
-*   **Declarative Configuration:** All aspects of the system, from infrastructure to applications, are defined declaratively in configuration files (Ansible playbooks, Kubernetes manifests).
-*   **Immutable Infrastructure:** The goal is to treat the cluster nodes as immutable. Changes are made by updating the Ansible playbooks and re-running them, rather than making manual changes to the nodes.
-*   **Separation of Concerns:** The project is structured to separate concerns:
-    *   `.github/workflow/`: Automated workflow that will sync the Wiki docs when anything is checked into the source repo.
-    *   `ansible/`: Infrastructure provisioning.
-    *   `benchmarks/`: Scripts to benchmark system storage capabilities.
-    *   `certificates/`: Manifests which create TLS certs from the cert-manager for each app.
-    *   `deployments/`: This directory contains Helm values files and Kubernetes manifests that are referenced by ArgoCD for application deployment.
-    *   `docs/wiki/`: Project Wiki repository.
-    *   `ingress/`: Manifest which setup ingress routes for each app thru Traefik.
-    *   `useful_scripts/`: Scripts for partitioning 4TB NVMe drive as well as getting the RPi5 to boot from the NVMe vs. SDCard.
-    *   `memory-bank/`: Project documentation waiting to be integrated into the project Wiki.
-*   **Application Deployment Workflow:** Application deployments follow a GitOps pattern:
-    1.  **Git Configuration:** Application manifests, Helm values, or Kustomize overlays are stored in Git
-    2.  **ArgoCD Application:** ArgoCD `Application` resources define what to deploy and where
-    3.  **Automated Sync:** ArgoCD continuously monitors Git and ensures cluster state matches desired state
-    4.  **Self-Healing:** ArgoCD automatically corrects drift from the desired state
-
-    **Current State:** Most applications follow this pattern. Infrastructure components (MetalLB, Rook-Ceph) are transitioning from Ansible deployment to ArgoCD Applications with Kustomize (see [[21-Deployment-Dependencies]]).
+* `.github/workflows/`: CI checks (Helm/Kustomize contracts, apply flags, local storage, automated wiki sync)
+* `ansible/`: Host tuning, K3s bootstrap, `rclone` mount, PKI, and ArgoCD Application tasks
+* `deployments/`: Helm values and Kustomize manifests reconciled by ArgoCD (`jellyfin`, `home-assistant`, `mealie`, `pihole`, `local-storage`, `argocd`, `cert-manager`, `metallb`, `traefik`)
+* `docs/wiki/`: Source of truth for the GitHub Wiki
+* `useful_scripts/`: NVMe boot prep, HDHomeRun XMLTV helper, and wiki preflight tools
 
 ![accent-divider.svg](images/accent-divider.svg)
 ## See Also
 
-- **[[21-Deployment-Dependencies]]** - Detailed analysis of deployment dependencies and GitOps migration plan
-- **[[13-ADR-Index]]** - Architecture Decision Records documenting key technical choices
-- **[[14-Design-Deep-Dives]]** - In-depth technical discussions on specific topics
-- **[[19-Refactoring-Roadmap]]** - Current development priorities and improvement roadmap
-
-**Related Issues:**
-- [#48 - Deployment Dependencies Refactor](https://github.com/seadogger-tech/seadogger-homelab/issues/48) - GitOps migration progress
-- [#50 - Move infrastructure to ArgoCD](https://github.com/seadogger-tech/seadogger-homelab/issues/50) - Implementing sync waves
-- [Pro #4 - HTTP→HTTPS redirect middleware](https://github.com/seadogger-tech/seadogger-homelab-pro/issues/4) - Security enhancement
+- **[[03-Hardware-and-Network]]** — Single-node Pi 5 BoM and IP plan
+- **[[06-Storage-Rook-Ceph]]** — `local-path-retain` NVMe and Google Drive `rclone` storage
+- **[[23-Disaster-Recovery-Restore]]** — Velero GCS backup and restore runbook
+- **[[13-ADR-Index]]** — Architecture Decision Records

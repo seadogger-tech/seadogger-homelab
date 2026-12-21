@@ -5,50 +5,44 @@
 ---
 > **🌙 Diagram Viewing Recommendation**
 >
-> The interactive Mermaid diagrams below are **optimized for GitHub Dark Mode** to provide maximum readability and visual impact.
->
-> **To enable Dark Mode:** GitHub Settings → Appearance → Theme → **Dark default**
->
-> *Light mode users can still view the diagrams, though colors may appear less vibrant.*
+> The interactive Mermaid diagrams below are **optimized for GitHub Dark Mode**.
 ---
 
 ![accent-divider.svg](images/accent-divider.svg)
-## MetalLB Address Pools
-> Update to match your subnet.
+## MetalLB Address Pool
+> Update to match your subnet in `ansible/config.yml` and `core/deployments/metallb/`.
 - `192.168.1.241 - 192.168.1.254`
 
 ![accent-divider.svg](images/accent-divider.svg)
 ## Networking
-The cluster assumes static node IPs and a dedicated MetalLB pool. If you change the subnet, update the Ansible inventory, MetalLB `IPAddressPool`, and any VIPs referenced in manifests.
+The single-node cluster (`yoda` at `192.168.1.95`) uses a static DHCP reservation and a dedicated MetalLB L2 address pool. Application UIs are exposed via Traefik IngressRoutes with internal PKI TLS certificates from `cert-manager` (`internal-local-issuer`).
 
-Note: Prefer exposing application UIs via Ingress + TLS (cert-manager) at the Traefik VIP. Use direct MetalLB LoadBalancer IPs only where Ingress is not appropriate.
+`home-assistant` (`8123`) and `jellyfin` (`8096`) also run with `hostNetwork: true` on `yoda` (`192.168.1.95`) for LAN mDNS/DLNA/device discovery without any port conflict with Traefik or Pi-hole.
 
 ![accent-divider.svg](images/accent-divider.svg)
 ### VIP L2 Advertisements (MetalLB)
-| VIP            | Purpose            |
-|----------------|--------------------|
-| `192.168.1.241` | Traefik (ingress)  |
-| `192.168.1.250` | Pi-hole DNS        |
+| VIP | Purpose |
+|-----|---------|
+| `192.168.1.241` | Traefik (HTTPS/HTTP ingress) |
+| `192.168.1.250` | Pi-hole DNS (TCP + UDP port 53, shared IP) |
 
 ![accent-divider.svg](images/accent-divider.svg)
-### Ingress Hosts (TLS terminates at Traefik `192.168.1.241`) via PiHole DNS
-- `argocd.seadogger-homelab`
-- `ceph.seadogger-homelab`
+### Active Ingress Hosts (Traefik `192.168.1.241`) via Pi-hole DNS
+Defined in `core/deployments/pihole/pihole-values.yaml` (`dnsmasq.customDnsEntries`):
+- `portal.seadogger-homelab` (Pro)
+- `jellyfin.seadogger-homelab` (HTTPS for browsers; direct HTTP `jellyfin-http` enabled for Apple TV Swiftfin)
 - `pihole.seadogger-homelab`
-- `jellyfin.seadogger-homelab`
-- `n8n.seadogger-homelab`
+- `home-assistant.seadogger-homelab`
+- `mealie.seadogger-homelab`
+- `argocd.seadogger-homelab`
+- `traefik.seadogger-homelab`
+- `velero.seadogger-homelab` (Pro)
 
-![accent-divider.svg](images/accent-divider.svg)
-## See Also
-
-- **[[03-Hardware-and-Network]]** - Network topology and IP addressing
-- **[[08-Security-and-Certificates]]** - TLS certificates for Traefik
-- **[[02-Architecture]]** - C4 Network & Security diagram
-- **[[21-Deployment-Dependencies]]** - MetalLB dependency analysis
-
-**Related Issues:**
-- [#41 - Centralize subnet config](https://github.com/seadogger-tech/seadogger-homelab/issues/41) - Network configuration management
-- [#4 (Pro) - HTTP to HTTPS redirect](https://github.com/seadogger-tech/seadogger-homelab-pro/issues/4) - redirect implementation
+Direct LAN device aliases in Pi-hole:
+- `octoprint.seadogger-homelab` (`192.168.1.77`)
+- `hdhomerun.seadogger-homelab` (`192.168.1.70`)
+- `stellarmate.seadogger-homelab` (`192.168.1.206`)
+- `gateway.seadogger-homelab` (`192.168.1.1`)
 
 ![accent-divider.svg](images/accent-divider.svg)
 ### Level 3: Network & Security
@@ -60,11 +54,11 @@ graph TB
     LAN([👤 LAN User])
     VPN([👤 VPN User])
 
-    subgraph UDM["🛡️ Ubiquiti Dream Machine"]
+    subgraph UDM["🛡️ Ubiquiti Dream Machine SE"]
         WG[WireGuard<br/>VPN Server]
     end
 
-    subgraph MetalLB["⚖️ MetalLB"]
+    subgraph MetalLB["⚖️ MetalLB (yoda)"]
         Speaker[Speaker<br/>DaemonSet]
         Controller[Controller<br/>IP Assignment]
         IPPool[IP Pool<br/>192.168.1.241-254]
@@ -74,7 +68,7 @@ graph TB
         EntryPoint[EntryPoints<br/>:80 :443]
         Router[IngressRoutes<br/>Routing Rules]
         TLSStore[TLS Store<br/>Certificates]
-        Redirect[HTTP :80<br/>per-host permanent<br/>HTTPS redirect]
+        Redirect[HTTP :80<br/>HTTPS Redirect<br/>or Direct HTTP for Jellyfin]
     end
 
     subgraph CertManager["🔐 cert-manager"]
@@ -84,8 +78,8 @@ graph TB
         IntermediateCA[Intermediate CA<br/>Signs App Certs]
     end
 
-    subgraph Apps["📦 Applications"]
-        Nextcloud[Nextcloud]
+    subgraph Apps["📦 Applications (yoda)"]
+        Services[Portal · Jellyfin · Pi-hole<br/>Home Assistant · Mealie · ArgoCD · Velero]
     end
 
     LAN -->|HTTPS:443| EntryPoint
@@ -99,7 +93,7 @@ graph TB
 
     EntryPoint --> Router
     Router --> TLSStore
-    Router --> Nextcloud
+    Router --> Services
 
     CMController --> Issuer
     Issuer --> IntermediateCA
@@ -111,19 +105,17 @@ graph TB
     style Traefik fill:#1e3a5f,stroke:#4a90e2,stroke-width:3px
     style CertManager fill:#2d5016,stroke:#5a9216,stroke-width:3px
     style Apps fill:#2d5016,stroke:#5a9216,stroke-width:3px
-    style Redirect fill:#2d5016,stroke:#5a9216,stroke-width:2px
+    style Redirect fill:#7b1fa2,stroke:#ce93d8,stroke-width:2px
 ```
 
-**Security Features:**
-- **External Access:** WireGuard VPN required for remote access
-- **TLS Everywhere:** All ingress traffic uses cert-manager certificates
-- **HTTP to HTTPS:** Each application has a `web` IngressRoute that uses a namespace-local `redirectScheme` middleware to send its hostname permanently to port 443. Its `websecure` IngressRoute serves the application with TLS. Requests for unconfigured hostnames do not match an application route.
+**Security & TLS Notes:**
+- **External Access:** WireGuard VPN terminates on the gateway; homelab web UIs are never exposed directly to the public internet.
+- **Internal PKI (`server auth` EKU + `commonName`):** Every application `Certificate` requests `usages: [digital signature, key encipherment, server auth]` signed by `internal-local-issuer`.
+- **HTTP to HTTPS:** Applications provide a `web` IngressRoute redirecting HTTP → HTTPS (`308`) alongside their `websecure` TLS IngressRoute. Jellyfin intentionally serves direct HTTP on `jellyfin-http` for Apple TV Swiftfin while keeping `jellyfin-https` active for browsers.
 
-To check an application from a network that can reach the Traefik VIP, replace the hostname and VIP below. The first response should be `308` with a `Location` header using the same hostname and path on `https://`. Check the HTTPS endpoint separately with a client that trusts the internal root CA.
+![accent-divider.svg](images/accent-divider.svg)
+## See Also
 
-```bash
-curl -sSI --resolve app.example.internal:80:192.0.2.10 http://app.example.internal/example
-curl -sSI --resolve app.example.internal:443:192.0.2.10 https://app.example.internal/example
-```
-
-The redirect is configured per namespace, so new applications need both the middleware and a `web` IngressRoute alongside their `websecure` route. This does not add HSTS; that is a separate security policy decision.
+- **[[03-Hardware-and-Network]]** — Hardware and IP addressing
+- **[[08-Security-and-Certificates]]** — Internal PKI and TLS certificates
+- **[[02-Architecture]]** — System architecture overview

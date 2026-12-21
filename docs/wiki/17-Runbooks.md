@@ -7,9 +7,9 @@ This page provides step-by-step operational procedures for common tasks.
 ![accent-divider](images/accent-divider.svg)
 ## Diagnose before recovery
 
-For a failed or unhealthy pod, first inspect its events, current/previous logs, owning Deployment/StatefulSet, ArgoCD reconciliation and related PVCs. Check node conditions and Ceph health when symptoms involve storage or scheduling. Record the observed cause and the smallest recovery action that addresses it.
+For a failed or unhealthy pod, first inspect its events, current/previous logs, owning Deployment/StatefulSet, ArgoCD reconciliation, and related `local-path-retain` PVCs on `yoda`. Check node conditions (`kubectl describe node yoda`), NVMe disk space (`df -h /`), and `rclone-gdrive-homemedia.service` when symptoms involve storage or scheduling. Record the observed cause and the smallest recovery action that addresses it.
 
-Review that concrete action and its data impact with the operator before changing the live cluster. Namespace deletion, application reset, PVC removal and cold-start cleanup are explicit recovery procedures; a bad pod state alone does not authorize them. For Nextcloud migration failures, follow the [migration recovery boundaries](26-Nextcloud-PostgreSQL-Migration#failure-boundaries-and-recovery) and preserve the current database, writer barrier and private evidence.
+Review that concrete action and its data impact with the operator before changing the live cluster. Namespace deletion, application reset, PVC removal, and cold-start cleanup are explicit recovery procedures; a bad pod state alone does not authorize them.
 
 
 ## Relocate the five HaGeZi NRD subscriptions

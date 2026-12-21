@@ -13,5 +13,25 @@
     "published_sha256": "2498346b85cd9febb5907d4866e3159c24aa4b891f8ee03fe56b63dcdb8774f2",
     "source_sha256": null,
     "reason": "Hermes agent retired 2026-11 (OCE-101); page removed with the service."
+  },
+  "09-Apps.md": {
+    "published_sha256": "30018c347e73ee34c0be646136dc9d16cf44be54c2fc9494a079745b4da8819f",
+    "source_sha256": "c833191add9a58d13cd2a85ea61d6c9bf8b5cf0171d614c8e4382493a5ba4a6d",
+    "reason": "Retired Nextcloud, Ember Trail, and custom Mealie AI build sections during single-node yoda consolidation (2026-12)."
+  },
+  "18-Setting-Up-n8n-Connections.md": {
+    "published_sha256": "ffe3d759f5553148468d441a7279816240544610e5ce45773ac900b170c17e1e",
+    "source_sha256": null,
+    "reason": "N8N retired; page removed during single-node yoda wiki overhaul (2026-12)."
+  },
+  "26-Nextcloud-PostgreSQL-Migration.md": {
+    "published_sha256": "300a8163fbaeb8fd8d3e7854823506495019ef6592023e02afc4872e3eb91d88",
+    "source_sha256": null,
+    "reason": "Nextcloud retired (media moved to Google Drive rclone); page removed during single-node yoda wiki overhaul (2026-12)."
+  },
+  "31-Paperclip-Operations.md": {
+    "published_sha256": "b6b758eb1cfb789ba7945a8ffa41f38654b7151bcb88032d53b6f6c09f729041",
+    "source_sha256": null,
+    "reason": "Paperclip retired and archived to GCS during single-node yoda consolidation (2026-12); page removed with the service."
   }
 }

@@ -1,179 +1,112 @@
 ![wiki-banner.svg](images/wiki-banner.svg)
 ![accent-divider.svg](images/accent-divider.svg)
-# Storage Architecture: Rook-Ceph
+# Storage Architecture (`local-path-retain` & Google Drive `rclone`)
 
-The cluster's storage is managed by Rook-Ceph, providing both block and filesystem storage. The architecture is designed for a balance of performance, data redundancy, and storage efficiency.
+> **Rook-Ceph Retired (December 2026):** Rook-Ceph and the former 3 worker nodes (`anakin`, `obiwan`, `rey`) were retired to reclaim ~10.7 GiB of RAM and simplify operations down to a single Raspberry Pi 5 (`yoda`). This page keeps its original slug (`06-Storage-Rook-Ceph`) so existing wiki links stay intact.
 
+The cluster now separates storage cleanly into two tiers:
+1. **Stateful application data (`local-path-retain`)** — fast local NVMe storage on `yoda` at `/var/lib/rancher/k3s/storage` with `Retain` reclaim policy, backed up off-cluster daily by Velero + Kopia to Google Cloud Storage.
+2. **Bulk media library (`HomeMedia` on Google Drive)** — mounted read-only on `yoda` at `/mnt/gdrive-homemedia` via host systemd `rclone` with a 100 GiB VFS cache on `yoda`'s NVMe, exposed to Jellyfin as `/media`.
 
-## Storage Architecture
-
-Shows Rook-Ceph distributed storage with actual storage classes.
-
----
-> **🌙 Diagram Viewing Recommendation**
->
-> The interactive Mermaid diagrams below are **optimized for GitHub Dark Mode** to provide maximum readability and visual impact.
->
-> **To enable Dark Mode:** GitHub Settings → Appearance → Theme → **Dark default**
->
-> *Light mode users can still view the diagrams, though colors may appear less vibrant.*
----
+![accent-divider.svg](images/accent-divider.svg)
+## Current Storage Architecture
 
 ```mermaid
 graph TB
-    subgraph RookCeph["🗄️ Rook-Ceph Cluster"]
-        Operator[Rook Operator<br/>Lifecycle Manager]
+    subgraph Yoda["🖥️ yoda — Raspberry Pi 5 (500 GB NVMe)"]
+        subgraph LocalStorage["💾 local-path-retain (DEFAULT · Retain · WaitForFirstConsumer)"]
+            Dir["/var/lib/rancher/k3s/storage/"]
+            PiholePVC["pihole/pihole (10 Gi)"]
+            JellyfinPVC["jellyfin/jellyfin (15 Gi)"]
+            HAPVC["home-assistant/home-assistant-0 (10 Gi)"]
+            MealiePVC["mealie/mealie-data (10 Gi)"]
+            ResMonPVC["resource-monitor/resource-monitor-history (1 Gi)"]
+        end
 
-        subgraph Daemons["Ceph Daemons"]
-            MON[MON × 3<br/>Cluster Monitors]
-            MGR[MGR × 1<br/>Management]
-            OSD[OSD × 3<br/>Storage Daemons]
-            MDS[MDS × 2<br/>Metadata Servers]
+        subgraph RcloneHost["📁 Host systemd rclone-gdrive-homemedia.service"]
+            Mount["/mnt/gdrive-homemedia (read-only)"]
+            Cache["VFS Disk Cache (max 100 GiB)<br/>/var/lib/rancher/k3s/storage/rclone-cache"]
         end
     end
 
-    subgraph Storage["💾 Storage Classes"]
-        direction TB
-        Default[ceph-block-data<br/>RBD Replicated<br/>DEFAULT]
-        FSEC[ceph-fs-data-ec<br/>CephFS Erasure Coded<br/>2+1 EC]
-        FSRep[ceph-fs-data-replicated<br/>CephFS Replicated<br/>3× Replica]
-        LocalPath[local-path<br/>K3s Local Storage<br/>Single Node]
+    subgraph GCP["☁️ Google Cloud"]
+        GDrive["Google Drive (HomeMedia)<br/>Movies, TV, Music, Photos"]
+        GCS["GCS Standard Bucket<br/>Daily Velero + Kopia Backups"]
     end
 
-    subgraph Hardware["🖥️ Physical Hardware"]
-        NVMe1[yoda:/dev/nvme0n1<br/>4TB NVMe]
-        NVMe2[anakin:/dev/nvme0n1<br/>4TB NVMe]
-        NVMe3[obiwan:/dev/nvme0n1<br/>4TB NVMe]
-    end
+    Dir --> PiholePVC
+    Dir --> JellyfinPVC
+    Dir --> HAPVC
+    Dir --> MealiePVC
+    Dir --> ResMonPVC
 
-    subgraph AppsLayer["📦 Application Usage"]
-        NextcloudApp[Nextcloud<br/>→ ceph-fs-data-ec]
-        JellyfinApp[Jellyfin<br/>→ ceph-fs-data-ec]
-        N8NApp[N8N<br/>→ ceph-block-data]
-        JellyfinMedia[Jellyfin Media<br/>Read-Only]
-    end
+    GDrive -->|Read-Only VFS| Mount
+    Mount --> Cache
+    Mount -->|hostPath /media RO| JellyfinPVC
 
-    Operator --> MON
-    Operator --> MGR
-    Operator --> OSD
-    Operator --> MDS
+    PiholePVC -->|Daily Kopia| GCS
+    JellyfinPVC -->|Daily Kopia| GCS
+    HAPVC -->|Daily Kopia| GCS
+    MealiePVC -->|Daily Kopia| GCS
+    ResMonPVC -->|Daily Kopia| GCS
 
-    OSD --> NVMe1
-    OSD --> NVMe2
-    OSD --> NVMe3
-
-    Default --> OSD
-    FSEC --> MDS
-    FSRep --> MDS
-    MDS --> OSD
-
-    NextcloudApp --> FSEC
-    JellyfinApp --> FSEC
-    N8NApp --> Default
-
-    style RookCeph fill:#1e3a5f,stroke:#4a90e2,stroke-width:3px
-    style Storage fill:#7b1fa2,stroke:#9c27b0,stroke-width:3px
-    style Hardware fill:#8b4513,stroke:#d2691e,stroke-width:3px
-    style AppsLayer fill:#2d5016,stroke:#5a9216,stroke-width:3px
-    style Default fill:#2c5aa0,stroke:#4a90e2,stroke-width:2px,color:#fff
+    style Yoda fill:#1e3a5f,stroke:#4a90e2,stroke-width:3px
+    style LocalStorage fill:#2d5016,stroke:#5a9216,stroke-width:2px
+    style RcloneHost fill:#7b1fa2,stroke:#ce93d8,stroke-width:2px
+    style GCP fill:#8b4513,stroke:#d4a373,stroke-width:3px
 ```
-![accent-divider.svg](images/accent-divider.svg)
 
+![accent-divider.svg](images/accent-divider.svg)
 ## Storage Classes
-- **ceph-block-data** (DEFAULT): Block storage with replication (RBD)
-  - Used by: N8N (n8n-main-persistence)
-- **ceph-fs-data-ec**: CephFS with erasure coding (2+1 EC) for large files
-  - Used by: Nextcloud (nextcloud-nextcloud), Jellyfin config/cache (jellyfin-config, jellyfin-cache)
-- **ceph-fs-data-replicated**: CephFS with 3× replication for high availability
-- **local-path**: K3s built-in, single-node local storage
-- **No storage class**: Read-only volume mounts (e.g., Jellyfin media library)
 
-**Reclaim Policy:** All Ceph storage classes use `Retain` policy to prevent accidental data loss
+| StorageClass | Provisioner | ReclaimPolicy | BindingMode | Default | Usage |
+|--------------|-------------|---------------|-------------|---------|-------|
+| **`local-path-retain`** | `rancher.io/local-path` | **Retain** | `WaitForFirstConsumer` | **Yes** | All stateful applications (`pihole`, `jellyfin`, `home-assistant`, `mealie`, `resource-monitor`). Defined in `core/deployments/local-storage/storageclass-local-path-retain.yaml`. |
+| `local-path` | `rancher.io/local-path` | Delete | `WaitForFirstConsumer` | No | Built-in K3s class kept as non-default; avoid for persistent data. |
 
-**No object storage:** The chart's default object store (RGW and the `ceph-bucket` StorageClass) was removed on purpose in October 2026 because nothing used it. `rook-ceph-cluster-values.yaml` sets `cephObjectStores: []`; add an entry there if S3-compatible storage is ever needed. Velero backs up to external S3, not to Ceph.
-
-![accent-divider.svg](images/accent-divider.svg)
-
-## CEPH Dashboard 
-![ceph-dashboard](images/ceph-dashboard.png)
+**Why `Retain` + `WaitForFirstConsumer`?**
+- `Retain` ensures deleting a PVC or re-syncing an ArgoCD Application never deletes the underlying directory on `/var/lib/rancher/k3s/storage`.
+- `WaitForFirstConsumer` ensures the PV binds after the pod's node affinity (`kubernetes.io/hostname: yoda`) is evaluated.
+- Every stateful Deployment uses `strategy.type: Recreate` (or a single-replica `StatefulSet` for Home Assistant) so SQLite databases and single-writer files never have two pods competing for the same RWO volume.
 
 ![accent-divider.svg](images/accent-divider.svg)
-## CEPH Block Storage
--   **Pool:** `ceph-block-data` (Replicated, size 3)
--   **Storage Class:** `ceph-block-data`
--   **Default:** Yes. This is the default storage class for all general-purpose block storage needs (e.g., application databases).
+## Active Persistent Volumes (`yoda`)
+
+| Namespace | PVC | Size | App Data |
+|-----------|-----|------|----------|
+| `pihole` | `pihole` | 10 Gi | `gravity.db`, `pihole.toml`, custom lists & query log |
+| `jellyfin` | `jellyfin` | 15 Gi | `/config` (`jellyfin.db`, metadata, trickplay, transcode cache) |
+| `home-assistant` | `home-assistant-home-assistant-0` | 10 Gi | `/config` (SQLite recorder, Lovelace dashboards, HACS, integrations) |
+| `mealie` | `mealie-data` | 10 Gi | `/app/data` (`mealie.db`, recipe images, backups) |
+| `resource-monitor` | `resource-monitor-history` | 1 Gi | Memory/OOM journal & daily evaluation history (Pro) |
+
+Total stateful PVC usage on `yoda` is ~8–10 GiB out of 457 GiB usable NVMe (~400 GiB free).
 
 ![accent-divider.svg](images/accent-divider.svg)
-## CEPH FileSystem Storage
--   **Filesystem Name:** `ceph-fs`
--   **Pools:**
-    1.  `ceph-fs-metadata` (Replicated, size 3): Stores filesystem metadata.
-    2.  `ceph-fs-data-replicated` (Replicated, size 3): The required default data pool for the filesystem.
-    3.  `ceph-fs-data-ec` (Erasure Coded, 2+1): For high-efficiency bulk data storage.
--   **Storage Classes:**
-    1.  `ceph-fs-data-replicated`: Provides replicated, resilient filesystem storage.
-    2.  `ceph-fs-data-ec`: Provides erasure-coded, high-efficiency filesystem storage for large datasets.
+## Google Drive Read-Only Media Mount (`rclone`)
 
+Large media files (`Backups`, `Datasets`, `Music`, `Photos`, `Videos`) live in Google Drive rather than consuming local NVMe capacity:
 
-![accent-divider.svg](images/accent-divider.svg)
-| StorageClass               | Type                         | Provisioner                     | ReclaimPolicy | BindingMode            | Expandable | Default | Suggested Use                                                                 | Failure Tolerance*                                   |
-|--------------------------- |-----------------------------|---------------------------------|---------------|------------------------|------------|---------|--------------------------------------------------------------------------------|------------------------------------------------------|
-| `ceph-block-data`          | Ceph **RBD Block**          | `rook-ceph.rbd.csi.ceph.com`    | Retain        | Immediate              | ✅         | ✅      | General/critical workloads needing block volumes (DBs, app data).            | Replicated pool (e.g., 3×) ⇒ tolerate up to (replicas-1) OSD/node failures. |
-| `ceph-fs-data-ec`          | **CephFS (Erasure-Coded)**  | `rook-ceph.cephfs.csi.ceph.com` | Retain        | Immediate              | ✅         | —       | Large media & read-heavy files (e.g., Plex libraries) to maximize capacity.  | EC profile (e.g., 2+1) ⇒ tolerates ≥1 OSD/node failure.                    |
-| `ceph-fs-data-replicated`  | **CephFS (Replicated)**     | `rook-ceph.cephfs.csi.ceph.com` | Retain        | Immediate              | ✅         | —       | Shared files where extra redundancy is preferred over raw capacity.          | Replicated pool (e.g., 3×) ⇒ tolerate up to (replicas-1) OSD/node failures. |
-| `local-path`               | **HostPath (Local)**        | `rancher.io/local-path`         | Delete        | WaitForFirstConsumer   | ❌         | —       | Ephemeral/dev workloads tied to a single node.                                | None (single-node; no redundancy).                                         |
-
-\* Failure tolerance is indicative; exact resilience depends on your Ceph pool replica/EC settings.
-![accent-divider.svg](images/accent-divider.svg)
-## Storage System (Rook-Ceph)
-   - Status: HEALTH_OK
-   - Capacity: 11 TiB total available
-   - Capacity: 3.8TB in replicated pools
-   - Capacity: 6.8TB in EC pools
-   - Configuration:
+- **Provisioning:** `core/ansible/tasks/jellyfin_rclone_mount.yml` (runs on `control_plane`, i.e., `yoda`).
+- **Systemd unit:** `rclone-gdrive-homemedia.service` mounts `homemedia-ro:` read-only at `/mnt/gdrive-homemedia` (`--read-only --allow-other --vfs-cache-mode full --vfs-cache-max-size 100G --cache-dir /var/lib/rancher/k3s/storage/rclone-cache`).
+- **Jellyfin mount:** `core/deployments/jellyfin/jellyfin-values.yaml` binds hostPath `/mnt/gdrive-homemedia` into Jellyfin at `/media` (`readOnly: true`, `mountPropagation: HostToContainer`).
+- **Verification on `yoda`:**
+  ```bash
+  systemctl status rclone-gdrive-homemedia.service
+  ls -la /mnt/gdrive-homemedia
+  ```
 
 ![accent-divider.svg](images/accent-divider.svg)
-## Implementation and IaaC 
+## Backup & Disaster Recovery
 
-The new architecture was implemented by making the following changes to the `seadogger-homelab` Infrastructure-as-Code repository:
-
-1.  **`deployments/rook-ceph/rook-ceph-cluster-values.yaml`:**
-    *   Updated to define the `ceph-block` and `ceph-fs` filesystems with their corresponding pools and storage classes as detailed above.
-    *   Pool names were corrected to their base names (e.g., `data-replicated`), as the Rook operator automatically prepends the filesystem name.
-
-2.  **`ansible/tasks/rook_ceph_deploy_part1.yml`:**
-    *   The validation task was updated to check for the existence of the new, correctly named pools (`ceph-fs-metadata`, `ceph-fs-data-replicated`, `ceph-fs-data-ec`).
-    *   The task to set the default storage class was updated to target `ceph-block-data`.
-
-3.  **`ansible/tasks/cleanup_infrastructure.yml`:**
-    *   The teardown script was updated to correctly identify and delete the newly named StorageClasses, CephFilesystem, and CephNFS resources.
-
-4.  **`ansible/tasks/rook_ceph_deploy.yml`:**
-    *   This outdated, monolithic deployment file was deleted to prevent confusion.
-
-5.  **Application Helm Values:**
-    *   All `values.yaml` files were reviewed, and any hardcoded `storageClassName` was updated from `ceph-block` or `rook-ceph-filesystem-ec` to the new, correct names (`ceph-block-data` or `ceph-fs-data-ec`).
-    *   A new `nextcloud-values.yaml` was created to ensure it uses the correct storage class.
-
-This comprehensive update ensures the entire storage infrastructure is now correctly defined in code, leading to a reliable and repeatable deployment process.
-
-![accent-divider.svg](images/accent-divider.svg)
-## Backup and Disaster Recovery Strategy
-
-- [Disaster and Backup Recovery](./23-Disaster_Recovery-Restore.md) - Backup architecture and strategy
-
+Because `local-path-retain` resides on a single NVMe drive, off-cluster backups are essential:
+- **Velero + Kopia (Pro)** runs daily backups of all 5 surviving PVCs directly to **Google Cloud Storage Standard** (`seadogger-homelab-velero-backups`), excluding hostPath `/media` (already authoritative in Google Drive).
+- See **[[23-Disaster-Recovery-Restore]]** for backup verification and restore runbooks.
 
 ![accent-divider.svg](images/accent-divider.svg)
 ## See Also
 
-- **[[03-Hardware-and-Network]]** - NVMe hardware setup for Rook-Ceph
-- **[[04-Bootstrap-and-Cold-Start]]** - Rook-Ceph deployment procedures
-- **[[02-Architecture]]** - C4 Storage Architecture diagram
-- **[[12-Troubleshooting]]** - Rook-Ceph troubleshooting
-- **[[23-Disaster-Recovery-Restore]]** - Backup restore procedures
-
-**Related Issues:**
-- [#24 - Disaster Recovery](https://github.com/seadogger-tech/seadogger-homelab/issues/24) - Velero S3 backup implementation (RESOLVED)
-- [#50 - Move infrastructure to ArgoCD](https://github.com/seadogger-tech/seadogger-homelab/issues/50) - Rook-Ceph GitOps migration
-
-![accent-divider.svg](images/accent-divider.svg)
+- **[[02-Architecture]]** — Single-node system architecture
+- **[[03-Hardware-and-Network]]** — `yoda` NVMe hardware specifications
+- **[[04-Bootstrap-and-Cold-Start]]** — Ansible bootstrap and `local-path-retain` setup
+- **[[23-Disaster-Recovery-Restore]]** — Velero GCS backup and restore procedures
