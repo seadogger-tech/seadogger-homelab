@@ -31,14 +31,13 @@ spec:
                       - yoda
       containers:
         - name: mealie
-          # Stock upstream mealie-recipes/mealie v3.30.0, pinned by the
+          # Stock upstream mealie-recipes/mealie v3.33.0, pinned by the
           # multi-arch index digest (includes linux/arm64, child manifest
-          # sha256:8dbe3fd73896e77c797f7029201823fa8b1ddbc725059f496cf884f06c9916da).
+          # sha256:0432db0198fe6515570758c7bd91bcccd65f66d7c2e4edab081c162944e2c0f7).
           # The former custom build (v3.21.0 + cherry-picked PRs #7618/#7825)
-          # was retired. To roll back, restore the previous custom image by its
-          # recorded digest - do NOT assume a stock v3.21.0 tag is schema
-          # compatible with a database already migrated by v3.30.0.
-          image: ghcr.io/mealie-recipes/mealie:v3.30.0@sha256:90f83da6f3ab0a421efc827118a556168573930105f13fa3321768f42163d784
+          # was retired. Do NOT downgrade across Alembic migrations without
+          # restoring the pre-upgrade SQLite backup.
+          image: ghcr.io/mealie-recipes/mealie:v3.33.0@sha256:43e341f29ce3929e90ba3492e6f72046793bb18833d81138b0b0149903882392
           imagePullPolicy: Always
           env:
             - name: BASE_URL

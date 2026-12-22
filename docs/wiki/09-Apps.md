@@ -28,7 +28,7 @@ User-facing applications deployed via ArgoCD on single-node K3s (`yoda`) backed 
 - Self-hosted recipe manager and meal planner ([mealie-recipes/mealie](https://github.com/mealie-recipes/mealie)).
 - Self-contained Kustomize manifests (`deployments/mealie` + `ansible/tasks/mealie_deploy.yml`).
 - SQLite backend on a `10Gi` `local-path-retain` PVC pinned to `yoda`, `Recreate` deploy strategy (single writer).
-- Stock upstream image `ghcr.io/mealie-recipes/mealie:v3.30.0`, pinned by multi-architecture digest in `deployments/mealie/deployment.yaml`.
+- Stock upstream image `ghcr.io/mealie-recipes/mealie:v3.33.0`, pinned by multi-architecture digest in `deployments/mealie/deployment.yaml`.
 
 ### Home Assistant Integration
 - HA's built-in `mealie` integration connects directly to Mealie's in-cluster Service DNS: `http://mealie.mealie.svc.cluster.local:9000` (pods resolve through CoreDNS, not Pi-hole).

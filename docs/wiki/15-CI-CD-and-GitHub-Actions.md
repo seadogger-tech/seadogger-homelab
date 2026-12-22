@@ -133,7 +133,7 @@ file contents with SHA-256; use `null` for the new hash when deleting a page:
 ![accent-divider](images/accent-divider.svg)
 ## Mealie Upstream Image
 
-Mealie pulls the stock `ghcr.io/mealie-recipes/mealie:v3.30.0` image,
+Mealie pulls the stock `ghcr.io/mealie-recipes/mealie:v3.33.0` image,
 pinned by the multi-architecture digest in
 `deployments/mealie/deployment.yaml`. There is no local build, cherry-pick,
 repackaging or push to a Seadogger Mealie image registry.
@@ -171,7 +171,7 @@ graph LR
 
     subgraph Outputs["📦 Outputs"]
         WikiSite[GitHub Wiki<br/>Updated Docs]
-        GHCRMealie[Upstream GHCR<br/>mealie v3.30.0 pinned by digest]
+        GHCRMealie[Upstream GHCR<br/>mealie v3.33.0 pinned by digest]
     end
 
     subgraph Deployment["🚀 Deployment"]
