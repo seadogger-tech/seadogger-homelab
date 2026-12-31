@@ -34,7 +34,7 @@ controllers:
         image:
           repository: jellyfin/jellyfin
           # Stable 12.x; clean database for Google Drive /media library.
-          tag: "12.3"
+          tag: "12.4"
           pullPolicy: IfNotPresent
         env:
           TZ: America/New_York
